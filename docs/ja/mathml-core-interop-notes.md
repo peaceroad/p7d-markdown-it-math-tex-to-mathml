@@ -38,13 +38,13 @@
 
 ## 現在の出力の立ち位置
 
-`useSvg` が `false` のとき、このプロジェクトは MathJax が生成した Presentation MathML をシリアライズして返します。
+`mathjax.output` を省略するか `'mathml'` にすると、このプロジェクトは MathJax が生成した Presentation MathML をシリアライズして返します。
 
 そのうえで、このプロジェクト独自に加えている後処理は限定的です。
 
 - MathJax 由来の `data-*` の除去
 - 空白圧縮
-- `mathmlLayoutClass` の class 注入
+- `mathml.layoutClass` の class 注入
 - `\mathbb` の Unicode double-struck 正規化
 
 したがって、現在の出力は **一般的な MathML Core normalizer ではありません**。
@@ -120,12 +120,12 @@ MathML Core の element list は意図的に狭く保たれています。
 
 意味としては次のとおりです。
 
-- `texPackages` は TeX parser / macro の制御 option
+- `mathjax.texPackages` は TeX parser / macro の制御 option
 - 出力を MathML Core subset に制限する option ではない
 
-## `texPackages` の正しい意味
+## `mathjax.texPackages` の正しい意味
 
-`texPackages` は、その `MarkdownIt` instance で有効にする MathJax TeX package を制御します。
+`mathjax.texPackages` は、その `MarkdownIt` instance で有効にする MathJax TeX package を制御します。
 
 つまり本質は、
 
@@ -188,11 +188,11 @@ MathML Core の element list は意図的に狭く保たれています。
 
 現在は、raw MathML の契約と report を次の 2 つに分けています。
 
-- `mathmlMode: 'browser'`
-- `mathmlMode: 'mathjax'`
-- `mathmlReport: true`
+- `mathml: { mode: 'browser' }`
+- `mathml: { mode: 'mathjax' }`
+- `mathml: { report: true }`
 
-### `mathmlMode: 'browser'`
+### `mathml: { mode: 'browser' }`
 
 これが default です。
 
@@ -273,7 +273,7 @@ Unicode 化できず、かつ MathJax 公式例でも妥当な CSS 近似が示�
 - より広い Core 外 construct は report に残す
 - reject や alternative rendering は将来の strict mode / SVG-oriented mode に任せる
 
-### `mathmlMode: 'mathjax'`
+### `mathml: { mode: 'mathjax' }`
 
 これが opt-out mode です。
 
@@ -285,9 +285,9 @@ Unicode 化できず、かつ MathJax 公式例でも妥当な CSS 近似が示�
 - `\mathbf`, `\mathcal`, `\mathfrak`, `\mathbb` なども MathJax 寄りの raw Presentation MathML のままにする
 - `<menclose>` や `<mlabeledtr>` のような non-Core structure もそのまま残す
 
-### `mathmlReport`
+### `mathml.report`
 
-`mathmlReport: true` を付けると、選択した mode の最終 MathML に対する interoperability finding を `env.mathmlReport` に書き込みます。
+`mathml: { report: true }` を付けると、選択した mode の最終 MathML に対する interoperability finding を `env.mathmlReport` に書き込みます。
 
 現在の issue type は次です。
 
@@ -299,8 +299,8 @@ Unicode 化できず、かつ MathJax 公式例でも妥当な CSS 近似が示�
 
 つまり:
 
-- `mathmlMode: 'browser'` では residual な non-Core / fallback case が主に残る
-- `mathmlMode: 'mathjax'` では broader な legacy `mathvariant` も report に出る
+- `mathml: { mode: 'browser' }` では residual な non-Core / fallback case が主に残る
+- `mathml: { mode: 'mathjax' }` では broader な legacy `mathvariant` も report に出る
 
 `tag` はこの方針の典型です。
 `\tag` は `<mlabeledtr>` のような構造を作るので、どちらの MathML mode でも HTML/MathML 構造は変わりません。
@@ -319,8 +319,12 @@ browser mode 固有の issue としては現在次がありえます。
 例:
 
 ```js
+import mdit from 'markdown-it'
+import plugin from '@peaceroad/markdown-it-math-tex-to-mathml'
+
+const md = mdit().use(plugin, { mathml: { report: true } })
 const env = {}
-const html = md.render('Inline $\\mathbf{E}$ and $$\\cancel{x}$$', env)
+md.render('$\\mathbf{+}$', env)
 
 console.log(env.mathmlReport)
 /*
@@ -331,14 +335,6 @@ console.log(env.mathmlReport)
     issues: [
       { type: 'style-fallback-mathvariant', element: 'mo', value: 'bold' }
     ]
-  },
-  {
-    tex: '\\cancel{\\mathbf{+}}',
-    display: true,
-    issues: [
-      { type: 'style-fallback-mathvariant', element: 'mo', value: 'bold' },
-      { type: 'non-core-element', element: 'menclose' }
-    ]
   }
 ]
 */
@@ -348,7 +344,7 @@ console.log(env.mathmlReport)
 
 - report は render ごとに初期化される
 - 問題が見つからなかった式は配列に入らない
-- `useSvg: true` のときは現在この option は実質無視され、report は空のまま
+- `mathjax.output` が `'svg'` でも、`mathml.report` が有効なら `env.mathmlReport` は毎回空の配列に初期化される。SVG の診断結果は追加されない
 
 ## 次に価値が高い改善
 

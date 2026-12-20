@@ -1,6 +1,7 @@
 import assert from 'assert'
 import { createRequire } from 'node:module'
 import mdit from 'markdown-it'
+import { MathJaxStix2Font } from '@mathjax/mathjax-stix2-font/mjs/svg.js'
 
 import mditMathTexToMathML from '../index.js'
 
@@ -22,11 +23,10 @@ $$\mathscr{ABC}+\mathbb{R}$$
 
 const normalizeTrailing = (s) => `${s.replace(/[ \t]+$/gm, '').trimEnd()}\n`
 
-const renderSvg = (options, markdown = DYNAMIC_MARKDOWN) => {
+const renderSvg = (svg, markdown = DYNAMIC_MARKDOWN) => {
   const md = mdit({ html: true }).use(mditMathTexToMathML, {
-    useSvg: true,
-    setMathJaxDataAttrs: false,
-    ...options,
+    mathjax: { output: 'svg' },
+    svg,
   })
   return normalizeTrailing(md.render(markdown))
 }
@@ -46,6 +46,16 @@ assert.strictEqual(
   'Dynamic NewCM ranges should be unloaded before the first SVG conversion.'
 )
 
+// Initialize both fonts before either loads the dynamic script range.
+const first = mdit().use(mditMathTexToMathML, { mathjax: { output: 'svg' } })
+const second = mdit().use(mditMathTexToMathML, { mathjax: { output: 'svg' }, svg: { font: 'newcm' } })
+first.render('$x$')
+second.render('$x$')
+assert.strictEqual(first.render(DYNAMIC_MARKDOWN), second.render(DYNAMIC_MARKDOWN),
+  'An existing font must receive ranges loaded later by another instance.')
+const fraktur = '$\\mathfrak{R}$'
+assert.strictEqual(second.render(fraktur), first.render(fraktur),
+  'Interleaved font loads should work in both directions.')
 const defaultSvg = renderSvg({})
 const loadedNewcmFiles = newcmDynamicFiles.filter((dynamic) => dynamic.promise).length
 assert.ok(loadedNewcmFiles > 0, 'SVG conversion should load the dynamic ranges required by the formula.')
@@ -53,9 +63,12 @@ assert.ok(
   loadedNewcmFiles < newcmDynamicFiles.length,
   'SVG conversion should not eagerly load unrelated dynamic font ranges.'
 )
-const newcmSvg = renderSvg({ svgFont: 'newcm' })
+const newcmSvg = renderSvg({ font: 'newcm' })
+class CustomNewcm extends MathJaxNewcmFont {}
+assert.strictEqual(renderSvg({ font: CustomNewcm }), defaultSvg,
+  'A custom font subclass should also be able to use previously loaded ranges.')
 const repeatedDefaultSvg = renderRepeatedInstances({})
-const repeatedNewcmSvg = renderRepeatedInstances({ svgFont: 'newcm' })
+const repeatedNewcmSvg = renderRepeatedInstances({ font: 'newcm' })
 
 assertSvgOutput(defaultSvg)
 assertSvgOutput(newcmSvg)
@@ -69,36 +82,15 @@ for (const html of repeatedNewcmSvg) {
   assert.strictEqual(html, newcmSvg, 'Explicit newcm SVG output should stay stable across MarkdownIt instances.')
 }
 
-const tryImport = async (specifier) => {
-  try {
-    return await import(specifier)
-  } catch (error) {
-    const code = error?.code
-    const message = error?.message ?? ''
-    const missing =
-      code === 'ERR_MODULE_NOT_FOUND' ||
-      code === 'MODULE_NOT_FOUND' ||
-      message.includes('Cannot find package') ||
-      message.includes('Cannot find module')
-    if (missing) return null
-    throw error
-  }
-}
-
-const stix2Module = await tryImport('@mathjax/mathjax-stix2-font/mjs/svg.js')
-if (!stix2Module) {
-  console.log('Skipping dynamic stix2 SVG font test; @mathjax/mathjax-stix2-font is not installed.')
-} else {
-  const byName = renderSvg({ svgFont: 'stix2' })
-  const byClass = renderSvg({ svgFont: stix2Module.MathJaxStix2Font })
-  const repeatedByName = renderRepeatedInstances({ svgFont: 'stix2' })
-  assertSvgOutput(byName)
-  assertSvgOutput(byClass)
-  assert.strictEqual(byName, byClass, 'Dynamic SVG output mismatch for stix2.')
-  for (const html of repeatedByName) {
-    assertSvgOutput(html)
-    assert.strictEqual(html, byName, 'stix2 SVG output should stay stable across MarkdownIt instances.')
-  }
+const byName = renderSvg({ font: 'stix2' })
+const byClass = renderSvg({ font: MathJaxStix2Font })
+const repeatedByName = renderRepeatedInstances({ font: 'stix2' })
+assertSvgOutput(byName)
+assertSvgOutput(byClass)
+assert.strictEqual(byName, byClass, 'Dynamic SVG output mismatch for stix2.')
+for (const html of repeatedByName) {
+  assertSvgOutput(html)
+  assert.strictEqual(html, byName, 'stix2 SVG output should stay stable across MarkdownIt instances.')
 }
 
 console.log('Passed dynamic SVG font tests.')

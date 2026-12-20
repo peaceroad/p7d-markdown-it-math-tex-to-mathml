@@ -40,7 +40,7 @@ math[dir="rtl" i] {
     font-size: var(--math-inline-font-size);
   }
 
-  /* Optional layout hook for mathmlLayoutClass integral-with-limits output. */
+  /* Optional layout hook for mathml.layoutClass integral-with-limits output. */
   .math-layout-integral + :is(mo, mi) {
     margin-inline-start: -0.5em;
   }

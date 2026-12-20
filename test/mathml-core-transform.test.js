@@ -4,9 +4,7 @@ import MarkdownIt from 'markdown-it'
 import plugin from '../index.js'
 
 const md = new MarkdownIt({ html: true }).use(plugin, {
-  setMathJaxDataAttrs: false,
-  mathmlMode: 'browser',
-  mathmlReport: true,
+  mathml: { mode: 'browser', report: true },
 })
 
 const env = {}

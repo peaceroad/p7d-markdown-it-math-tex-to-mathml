@@ -33,7 +33,7 @@ node example/build-examples.js
 2. fixture source を編集した場合は example HTML を再生成する。
 3. 対象 browser で rendering check ページを開く。
 4. 同じ式で MathML と SVG を比較する。
-5. variant 系の見え方を評価したい場合は default MathML と `mathmlMode: 'mathjax'` も比較する。
+5. variant 系の見え方を評価したい場合は default MathML と `mathml: { mode: 'mathjax' }` も比較する。
 6. iOS Safari で問題が出る場合は通常表示と Reader mode を比較する。
 
 ## 確認項目
@@ -63,7 +63,7 @@ SVG が正しく、MathML だけ崩れているなら、まずは TeX parser よ
 - `\mathfrak`
 
 ここは主に視覚上の sanity check です。serialize された output contract 自体は別の自動テストで固定しています。
-default MathML と `mathmlMode: 'mathjax'` の比較では、
+default MathML と `mathml: { mode: 'mathjax' }` の比較では、
 explicit variant マクロ由来の glyph 差がどこまで縮まるかを見ます。
 
 ### 3. broad package 由来の construct

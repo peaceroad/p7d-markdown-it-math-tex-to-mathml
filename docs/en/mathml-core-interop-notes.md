@@ -36,11 +36,11 @@ Important consequence:
 
 ## Baseline: what the project emits
 
-When `useSvg` is `false`, this project emits serialized Presentation MathML produced by MathJax, with a small number of project-specific post-processing steps:
+When `mathjax.output` is omitted or set to `'mathml'`, this project emits serialized Presentation MathML produced by MathJax, with a small number of project-specific post-processing steps:
 
 - optional stripping of MathJax-generated `data-*` metadata
 - optional whitespace compaction
-- optional `mathmlLayoutClass` CSS hook injection
+- optional `mathml.layoutClass` CSS hook injection
 - `\mathbb` normalization to Unicode double-struck characters
 
 This means the project is **not** a general MathML Core normalizer today.
@@ -112,12 +112,12 @@ This does **not** make the project incorrect.
 
 It simply means:
 
-- `texPackages` is a TeX parser/input-scope option
+- `mathjax.texPackages` is a TeX parser/input-scope option
 - it is not a guarantee that the resulting output is limited to MathML Core constructs
 
-## Meaning of `texPackages`
+## Meaning of `mathjax.texPackages`
 
-`texPackages` controls which MathJax TeX packages are active for a given `MarkdownIt` instance.
+`mathjax.texPackages` controls which MathJax TeX packages are active for a given `MarkdownIt` instance.
 
 It is best understood as:
 
@@ -130,7 +130,7 @@ It should **not** be described as:
 - a Core-only output mode
 - a strict MathML subset switch
 
-This distinction is important because users can otherwise assume that `texPackages: ['base']` implies MathML Core conformance, which is not what the option is designed to do.
+This distinction is important because users can otherwise assume that `mathjax: { texPackages: ['base'] }` implies MathML Core conformance, which is not what the option is designed to do.
 
 ## CSS alignment note
 
@@ -175,11 +175,11 @@ The most accurate short description today is:
 
 The project now separates the raw MathML contract from reporting:
 
-- `mathmlMode: 'browser'`
-- `mathmlMode: 'mathjax'`
-- `mathmlReport: true`
+- `mathml: { mode: 'browser' }`
+- `mathml: { mode: 'mathjax' }`
+- `mathml: { report: true }`
 
-### `mathmlMode: 'browser'`
+### `mathml: { mode: 'browser' }`
 
 This is the default.
 
@@ -260,7 +260,7 @@ So the current design choice is:
 - report broader non-Core constructs
 - leave stricter rejection or alternative rendering strategies to future strict/SVG-oriented modes
 
-### `mathmlMode: 'mathjax'`
+### `mathml: { mode: 'mathjax' }`
 
 This is the opt-out mode.
 
@@ -272,9 +272,9 @@ That means:
 - explicit variants such as `\mathbf`, `\mathcal`, `\mathfrak`, and `\mathbb` stay closer to MathJax's raw Presentation MathML form
 - non-Core structures such as `<menclose>` and `<mlabeledtr>` remain exactly as MathJax produces them
 
-### `mathmlReport`
+### `mathml.report`
 
-Set `mathmlReport: true` when you want interoperability findings for the final MathML output of the selected mode.
+Set `mathml: { report: true }` when you want interoperability findings for the final MathML output of the selected mode.
 
 Current findings can include:
 
@@ -286,8 +286,8 @@ Current findings can include:
 
 This means:
 
-- in `mathmlMode: 'browser'`, the report usually contains only residual non-Core or fallback cases
-- in `mathmlMode: 'mathjax'`, the report can also include broader legacy `mathvariant` findings
+- in `mathml: { mode: 'browser' }`, the report usually contains only residual non-Core or fallback cases
+- in `mathml: { mode: 'mathjax' }`, the report can also include broader legacy `mathvariant` findings
 
 `tag` is a typical boundary example.
 `\tag` creates structure such as `<mlabeledtr>`, so neither MathML mode changes the HTML/MathML structure there.
@@ -306,8 +306,12 @@ Browser-mode-specific findings can include:
 Example:
 
 ```js
+import mdit from 'markdown-it'
+import plugin from '@peaceroad/markdown-it-math-tex-to-mathml'
+
+const md = mdit().use(plugin, { mathml: { report: true } })
 const env = {}
-const html = md.render('Inline $\\mathbf{E}$ and $$\\cancel{x}$$', env)
+md.render('$\\mathbf{+}$', env)
 
 console.log(env.mathmlReport)
 /*
@@ -318,14 +322,6 @@ console.log(env.mathmlReport)
     issues: [
       { type: 'style-fallback-mathvariant', element: 'mo', value: 'bold' }
     ]
-  },
-  {
-    tex: '\\cancel{\\mathbf{+}}',
-    display: true,
-    issues: [
-      { type: 'style-fallback-mathvariant', element: 'mo', value: 'bold' },
-      { type: 'non-core-element', element: 'menclose' }
-    ]
   }
 ]
 */
@@ -335,7 +331,7 @@ Notes:
 
 - the report is reset per render
 - expressions without findings are omitted from the array
-- when `useSvg: true`, the option is currently ignored and the report stays empty
+- when `mathjax.output` is `'svg'`, enabling `mathml.report` resets `env.mathmlReport` to an empty array on every render. SVG adds no findings
 
 ## Best next improvement
 

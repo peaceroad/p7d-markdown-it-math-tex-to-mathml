@@ -15,65 +15,69 @@
 - All extensions are imported once at module load so conversions can run synchronously.
 - `bussproofs`, `bboldx`, and `fontsizev3` are explicitly excluded from the default active packages list.
   `bboldx` remaps `\mathbb` to MathJax-private font variants, which degrades native MathML output to plain identifiers when MathJax metadata is stripped.
-  `fontsizev3` is preloaded but inactive by default so the corrected font-size macro values introduced in MathJax v4.1.2 are used unless callers explicitly opt into the old v3/early-v4 sizing values via `texPackages`.
-- Per-`MarkdownIt` installs can override the active TeX package set via `options.texPackages` (array or comma-separated string). `base` is always included automatically.
+  `fontsizev3` is preloaded but inactive by default so the corrected font-size macro values introduced in MathJax v4.1.2 are used unless callers explicitly opt into the old v3/early-v4 sizing values via `mathjax.texPackages`.
+- Per-`MarkdownIt` installs can override the active TeX package set via `options.mathjax.texPackages` (array or comma-separated string). `base` is always included automatically.
   Omitting the option keeps the broad default package set; passing `[]` narrows it to `base` only.
   This narrows parser behavior only; the entry still preloads the default extension modules at startup.
 
-### Shared contexts
+### Conversion contexts
 
-- MathML context is created once per entry instance and reused across renders:
-  `liteAdaptor` + `TeX` + `HTMLDocument` + `SerializedMmlVisitor`.
-- SVG context shares `liteAdaptor` + `RegisterHTMLHandler` + `TeX`.
-  A new `SVG` OutputJax + `HTMLDocument` is created lazily per plugin instance on the first SVG conversion when `useSvg` is true.
+- Each `MarkdownIt` instance creates its own `liteAdaptor`, `TeX`, and `HTMLDocument` lazily on the first formula. The same instance reuses them across renders, including definitions made with `\newcommand`. Sharing TeX parsers by package list would leak macros between instances.
+- The SVG path supplies an `SVG` OutputJax directly to the document. Neither path needs global HTML handler registration.
+- A shared MathML visitor template holds MathJax's node handlers. Each MarkdownIt instance owns its visitor settings and per-formula diagnostic state.
 
 ### Parsing and rendering
 
-- Block math supports `$$` on its own lines and `$$...$$` on a single line.
+- A complete `$$...$$` line or a pair of standalone `$$` lines can interrupt a paragraph without a blank line. The block rule participates in markdown-it's paragraph, reference, blockquote and list termination checks. Silent probes validate the closing delimiter without converting TeX or advancing the parser.
+- When line deletion is enabled, renderer-inline-text 0.12.0 removes `★` and `%%` comment lines after block parsing and before inline parsing. Removing a line may leave an unmatched `$` as text. Fences and complete display blocks keep their contents for their own parsers, including TeX's treatment of `%`.
+- Keep comment syntax in the companion plugin. This integration needs no `sourceLineBreaks` metadata. Generated `math_inline.content` may contain formatting newlines or a multiline `data-latex` value. Check both plugin orders in `test/comment-lines.test.js`.
 - Inline math detects `$...$` using unescaped single-dollar delimiters; `$$` is not treated as inline.
 - Currency-like prose is left literal when `$` appears after whitespace/start-of-line, is followed by a number-like token (`5`, `5.20`, `5,000`), and that token is followed by whitespace/end-of-line/`.`, `,`, or `:`.
 - Digit-leading inline candidates still require a valid closing `$`; the parser does not skip an invalid close delimiter to absorb a later `$...$` span.
+- An exhaustive failed search for a closing dollar is reusable on the same inline state for later positions with identical `src` and `posMax`. Early rejection of a digit-leading candidate does not establish that fact.
 - Numeric-leading inline math still works when the TeX expression continues immediately after the number (for example `$5\,a$`, `$5\,\mathrm{kg}$`, `$5\text{ apples}$`).
 - Emits `html_block` and `math_inline` tokens containing rendered MathML/SVG (block tokens include `token.map` for source maps).
 
 ### Conversion steps
 
-- MathML: MathJax converts, `mathmlMode: 'browser'` (the default) normalizes explicit MathJax variant-origin tokens (`\mathbb`, `\mathbf`, `\mathcal`, `\mathfrak`, `\mathit`, etc.) toward browser-friendly Unicode MathML while leaving ordinary identifiers alone. Successful Unicode rewrites remove legacy `mathvariant`; limited style-fallback cases (for example `\mathbf{+}`) keep the legacy `mathvariant` attribute and add presentational `style`; unsupported cases preserve legacy variant markup unchanged. Optional `mathmlLayoutClass` tags are applied, `SerializedMmlVisitor` serializes, optional attribute stripping, optional compaction. `mathmlMode: 'mathjax'` skips that normalization and stays closer to raw MathJax Presentation MathML serialization.
-- SVG: MathJax converts to an SVG node, the document is cleared, and `outerHTML` is returned.
+- After TeX expansion, a `SerializedMmlVisitor` subclass applies browser-mode variants and optional layout classes, projects attributes, collects optional diagnostics and formats output in one pass. MathJax mode skips variant normalization.
+- SVG conversion serializes the node with `outerHTML` and optionally strips MathJax metadata. Both modes clear the document in `finally`.
 
 ### Output contract
 
 - Default MathML output is browser-oriented Presentation MathML with explicit variant normalization.
 - It is not a strict MathML Core-only emitter today.
-- `mathmlMode: 'mathjax'` opts out and keeps output closer to MathJax's broader Presentation MathML behavior.
-- `texPackages` controls parser/package availability only; it does not imply that output is restricted to the MathML Core element/attribute subset.
-- Generated MathML/SVG is not sanitized output. Broad TeX packages can preserve author-supplied attributes such as `href`, `style`, and `class`; untrusted input requires an explicit `texPackages` allowlist plus an external MathML/SVG-aware HTML sanitizer applied to the complete rendered HTML. Treat the package allowlist as defense-in-depth, not as a sanitizer.
+- `mathml: { mode: 'mathjax' }` opts out and keeps output closer to MathJax's broader Presentation MathML behavior.
+- `mathjax.texPackages` controls parser/package availability only; it does not imply that output is restricted to the MathML Core element/attribute subset.
+- Generated MathML/SVG is not sanitized output. Broad TeX packages can preserve author-supplied attributes such as `href`, `style`, and `class`; untrusted input requires an explicit `mathjax.texPackages` allowlist plus an external MathML/SVG-aware HTML sanitizer applied to the complete rendered HTML. Treat the package allowlist as defense-in-depth, not as a sanitizer.
 
 ### Options and behavior
 
-- Plugin installation is idempotent per `MarkdownIt` instance. Repeated `.use(plugin, ...)` calls after the first registration are ignored, so the first option set wins for that `md` instance.
-- `useSvg` switches output from MathML to SVG.
-- `texPackages` overrides the active MathJax TeX packages for that `MarkdownIt` instance; `base` is always included automatically.
-- `setMathJaxDataAttrs` controls MathJax-generated `data-*` metadata (default: false). Set it to `true` to keep them. Other `data-*` attributes are preserved.
+- Group shared conversion settings under `mathjax` and format-specific settings under `mathml` and `svg`. Use `inline` and `block` for independently configurable behavior. These are plugin settings. Forward only the fields consumed by MathJax.
+- Capture settings during the first successful `.use()`, before lazy document creation. Later calls return before reading options. A failed validation must leave the instance available for a corrected install.
+- `mathjax.output` selects `'mathml'` (default) or `'svg'` for both inline and block expressions. Invalid output names fail during setup.
+- `mathjax.setDataAttrs` controls MathJax-generated `data-*` metadata (default: false). Set it to `true` to keep them. Other `data-*` attributes are preserved.
   It does not remove non-`data-*` attributes like `xmlns`, `display`, `width`, `height`, `viewBox`, `role`, or `aria-*`.
-- `compactInlineMathML` and `compactBlockMathML` remove whitespace between tags for inline or block MathML respectively.
-- `mathmlLayoutClass` controls class injection in MathML (applied via MmlTree traversal before serialization):
+- `mathml.inline.compact` and `mathml.block.compact` suppress serializer indentation independently. Preserve whitespace in `<mtext>`, attribute values and the block token's final newline. Check `test/mathml-core-interop.test.js` in both MathML modes.
+- `mathml.layoutClass` controls class injection as the visitor writes MathML.
   - `true` enables `math-layout-prime`, `math-layout-msup-bar`, `math-layout-integral`.
   - A single string applies to prime operators only.
   - A comma-separated string maps to `{ prime, msupBar, integral }` in order.
   - An object `{ prime, msupBar, integral }` controls each target.
-- `mathmlMode` controls the raw MathML contract when `useSvg` is false:
+- Setup validates `mathml.mode` for both output formats. It controls only MathML serialization.
   - `'browser'` (default): normalize explicit token-level `mathvariant` usage using a MathJax-style Unicode mathematical alphanumeric transform, keep ordinary identifiers untouched, remove legacy `mathvariant` on successful Unicode rewrites, add limited inline-style fallbacks when Unicode conversion is not possible while preserving the legacy `mathvariant` attribute, and preserve unsupported variants instead of silently degrading them.
   - `'mathjax'`: skip project normalization and keep output closer to raw MathJax Presentation MathML.
-- `mathmlReport` enables per-render findings in `env.mathmlReport` for the selected MathML mode.
+- Enabling `mathml.report` resets `env.mathmlReport` before each render. MathML adds findings and SVG leaves an empty array. When reporting is off, preserve any caller-owned value.
   - Findings can include MathJax `<merror>` output (`math-error`), non-Core element names, legacy `mathvariant` usage except `mathvariant="normal"`, browser-mode fallback markers (`style-fallback-mathvariant`, `unsupported-mathvariant`, `unconverted-mathvariant`), and `nested-mathsize` for nested relative font-size declarations.
-  - SVG output does not add findings today.
-- `em`, `ex`, `containerWidth` apply to both MathML and SVG conversion.
-- `svgLinebreaks`, `svgFontCache`, `svgFontPath`, `svgFont`, `svgScale` apply only when `useSvg` is true.
-- `svgFontCache` accepts only `'local'` (default) or `'none'`. MathJax's `'global'` mode is rejected because the plugin serializes each SVG independently and does not return MathJax's separate page-level global cache node.
+- `mathjax.em`, `mathjax.ex` and `mathjax.containerWidth` supply pixel metrics to both conversion paths. The container width alone leaves automatic wrapping off.
+- Read `svg` only for SVG output. `svg.inline.linebreak` defaults to `true` and allows multiple inline SVGs. `svg.block.linebreak` defaults to `false`. Set it to `true` for the full container width, or supply a positive length or percentage string. MathJax computes rows inside one SVG at conversion time.
+- Keep the overflow prefilter scoped to display formulas. A global `displayOverflow` setting also changes inline containers. In `test/svg-options.test.js` check a long block's `viewBox` at two widths and compare inline output before and after it.
+- The first install rejects the old flat options, including `useSvg` and `svgFontPath`, in either mode. SVG setup also rejects `svg.block.width`. Never translate legacy keys at runtime. Dynamic glyph imports use the font's `dynamicPrefix`.
+- `svg.fontCache` accepts only `'local'` (default) or `'none'`. MathJax's `'global'` mode is rejected because the plugin serializes each SVG independently and does not return MathJax's separate page-level global cache node.
 
 ### Tooling and generated assets
 
+- For option changes, keep the README defaults and migration examples in sync with `npm test` and both entry points. Run `npm run build` for the browser entry and styles, then `node example/build-examples.js` to refresh sample pages. Node's `--conditions=browser` checks export resolution. Use the browser harness below for visual layout checks.
 - `tools/generate-browser-entry.js` is the source of truth for the browser entry's static TeX extension imports.
 - `tools/generate-math-styles.js` builds the standalone CSS bundles in `style/` from `style-src/`.
 - `tools/convert-newcm-woff2.py` is an optional local helper for converting a user-supplied `NewCMMath-Regular.otf` into `NewCMMathCustom-Regular.woff2` with repo-specific webfont metadata.
@@ -85,38 +89,39 @@
 
 ### SVG font resolution (Node-only)
 
-- In Node, `svgFont` may be a string (`newcm`, `stix2`, `pagella`, `termes`, or `@mathjax/...-font`) and is resolved to the corresponding MathJax SVG font class.
+- In Node, `svg.font` may be a string (`newcm`, `stix2`, `pagella`, `termes`, or `@mathjax/...-font`) and is resolved to the corresponding MathJax SVG font class.
   String shorthands fail during plugin setup if the matching font package can't be resolved.
 - Known MathJax SVG font classes passed directly in Node are normalized to the matching CJS class so synchronous dynamic modules update the same class used by the OutputJax.
-- In browsers/bundlers, pass the font class directly; string names are not resolved.
+- Preserve glyphs defined on supplied font instances. The Node adapter uses the matching CJS dynamic range without replacing the caller's loader.
+- In browsers/bundlers, pass the font class or instance directly. String names are resolved only in Node.
 - Resolution uses `node:module` + `createRequire` to load `@mathjax/mathjax-*-font/js/svg.js` (CJS).
   If the package is not found from the plugin root, it retries with a `createRequire` rooted at `@mathjax/src`.
   This makes the default `newcm` font resolvable via `@mathjax/src`'s dependency without an explicit install.
   Other font packages still need to be installed separately.
 - The Node entry also wires MathJax's synchronous `asyncLoad` bridge (for both MJS output and CJS font packages).
   MathJax v4.1.3 loads required dynamic SVG font chunks synchronously on demand when that bridge is active.
-  When creating another SVG OutputJax, the plugin replays already loaded dynamic font files onto the new font instance rather than eagerly loading unrelated chunks.
+  A local subclass of the resolved font class applies an already loaded range to the requesting font on demand. MathJax shares the dynamic file promise across instances, while the glyph tables belong to each font.
   This keeps synchronous `md.render()` SVG conversion working when a formula needs glyph ranges beyond the base tables.
   If MathJax already has a synchronous `asyncLoad` bridge, the plugin composes with it.
   If MathJax already has a non-synchronous `asyncLoad` bridge, SVG rendering throws a clear error instead of silently overriding it.
 
 ### Default SVG font
 
-- When `svgFont` is omitted, MathJax v4 defaults to New Computer Modern via `@mathjax/src`'s `#default-font` mapping.
-- In the Node entry, omitted `svgFont` is resolved through the same `newcm` loader path used for explicit `'newcm'`.
-  If `@mathjax/mathjax-newcm-font` can't be resolved, plugin setup fails when `useSvg` is enabled.
+- When `svg.font` is omitted, MathJax v4 defaults to New Computer Modern via `@mathjax/src`'s `#default-font` mapping.
+- In the Node entry, omitted `svg.font` is resolved through the same `newcm` loader path used for explicit `'newcm'`.
+  If `@mathjax/mathjax-newcm-font` can't be resolved, plugin setup fails when `mathjax.output` is `'svg'`.
 
 ### Browser/bundler usage
 
 - Use `script/math-tex-to-mathml.js` (or the `browser` export condition) with a bundler that resolves `@mathjax/src` and its internal imports.
-- In browsers, `svgFont` must be a class import (e.g. `MathJaxStix2Font`); the string shorthand is Node-only.
+- Browser SVG rendering is synchronous. Preload any extra glyphs before rendering, as in the README example for the NewCM `shapes` module and a literal `★`.
 
 ### Data attributes and accessibility
 
 - Browsers ignore MathJax `data-*` attributes for rendering.
 - For MathML output, screen readers use MathML semantics rather than MathJax `data-*`.
 - Keep MathJax `data-*` if you plan to reprocess with MathJax or need exploration/speech hooks.
-  `setMathJaxDataAttrs: false` does not touch non-`data-*` attributes (e.g., `xmlns`, `display`, `width`, `height`, `viewBox`, `role`, `aria-*`).
+  `mathjax: { setDataAttrs: false }` does not touch non-`data-*` attributes (e.g., `xmlns`, `display`, `width`, `height`, `viewBox`, `role`, `aria-*`).
 
 ### Output notes
 
@@ -129,4 +134,4 @@
 - Manual browser-rendering verification is currently centered on `example/src/example-rendering-check.md`, the compare entry pages under `example/generated/compare/`, and their single-view iframe sources under `example/generated/pages/`; this is the main rendering harness for iOS/WebKit issues.
 - MathJax linebreaking hints (e.g. `data-overflow="linebreak"`) are not used by browsers when rendering raw MathML.
 - AssistiveMML is a MathJax feature for injecting hidden MathML alongside non-MathML outputs (CHTML/SVG).
-  This plugin already emits MathML directly when `useSvg` is false, so AssistiveMML is not relevant there.
+  This plugin already emits MathML directly when `mathjax.output` is `'mathml'`, so AssistiveMML is not relevant there.

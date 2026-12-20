@@ -4,9 +4,7 @@ import MarkdownIt from 'markdown-it'
 import plugin from '../index.js'
 
 const md = new MarkdownIt({ html: true }).use(plugin, {
-  setMathJaxDataAttrs: false,
-  mathmlMode: 'mathjax',
-  mathmlReport: true,
+  mathml: { mode: 'mathjax', report: true },
 })
 
 const env = {}
@@ -67,8 +65,7 @@ assert.deepStrictEqual(
 )
 
 const fontSizeMd = new MarkdownIt({ html: true }).use(plugin, {
-  setMathJaxDataAttrs: false,
-  mathmlReport: true,
+  mathml: { report: true },
 })
 
 const nestedFontSizeEnv = {}
@@ -100,9 +97,8 @@ assert.deepStrictEqual(
 )
 
 const mathErrorMd = new MarkdownIt({ html: true }).use(plugin, {
-  setMathJaxDataAttrs: false,
-  mathmlReport: true,
-  texPackages: ['base'],
+  mathml: { report: true },
+  mathjax: { texPackages: ['base'] },
 })
 
 const mathErrorEnv = {}
@@ -120,7 +116,7 @@ assert.deepStrictEqual(
   'Expected MathJax merror output to be reported for production diagnostics.'
 )
 
-const resetMd = new MarkdownIt({ html: true }).use(plugin, { mathmlReport: true })
+const resetMd = new MarkdownIt({ html: true }).use(plugin, { mathml: { report: true } })
 const parseErrorEnv = {}
 const parseErrorHtml = resetMd.render(String.raw`$\frac{x}{$`, parseErrorEnv)
 assert.ok(parseErrorHtml.includes('<merror'), 'Expected malformed TeX to produce MathJax merror output.')
@@ -135,9 +131,39 @@ assert.ok(!recoveredHtml.includes('<merror'), 'TeX parser state should not leak 
 assert.deepStrictEqual(recoveredEnv.mathmlReport, [], 'A recovered render should have no stale findings.')
 
 assert.throws(
-  () => new MarkdownIt({ html: true }).use(plugin, { mathmlMode: 'strict' }),
-  /Unsupported mathmlMode/i,
-  'Unsupported future-looking mathmlMode values should fail loudly for now.'
+  () => new MarkdownIt({ html: true }).use(plugin, { mathml: { mode: 'strict' } }),
+  /Unsupported mathml\.mode/i,
+  'Unsupported mathml.mode values should fail loudly for now.'
 )
+
+const repeatedEnv = {}
+resetMd.renderInline('$\\cancel{\\mathbf{+}}+\\cancel{\\mathbf{+}}$', repeatedEnv)
+assert.deepStrictEqual(repeatedEnv.mathmlReport[0].issues, [
+  { type: 'style-fallback-mathvariant', element: 'mo', value: 'bold' },
+  { type: 'non-core-element', element: 'menclose' },
+], 'Repeated findings should appear once, with variant-specific diagnostics first.')
+resetMd.renderInline('$x$', repeatedEnv)
+assert.deepStrictEqual(repeatedEnv.mathmlReport, [], 'A reused environment should not retain findings.')
+
+for (const setDataAttrs of [true, false]) {
+  const mathjax = { setDataAttrs }
+  const mathml = { inline: { compact: true } }
+  const withReport = new MarkdownIt().use(plugin, { mathjax, mathml: { ...mathml, report: true } })
+  const withoutReport = new MarkdownIt().use(plugin, { mathjax, mathml })
+  const source = '$\\mathcal{+}+\\cancel{x}+\\mathcal{+}$'
+  const html = withReport.renderInline(source, repeatedEnv)
+  assert.strictEqual(html, withoutReport.renderInline(source))
+  assert.match(html, /mathvariant="script"/)
+  assert.deepStrictEqual(repeatedEnv.mathmlReport[0].issues, [
+    { type: 'unconverted-mathvariant', element: 'mo', value: '-tex-calligraphic' },
+    { type: 'legacy-mathvariant', element: 'mo', value: 'script' },
+    { type: 'non-core-element', element: 'menclose' },
+  ], 'Track the original variant and the name MathJax actually writes.')
+  withReport.renderInline('$\\tiny {\\small x}+{\\large y}$', repeatedEnv)
+  assert.deepStrictEqual(repeatedEnv.mathmlReport[0].issues, [
+    { type: 'nested-mathsize', element: 'mstyle', value: '0.9em', ancestorValue: '0.6em' },
+    { type: 'nested-mathsize', element: 'mstyle', value: '1.095em', ancestorValue: '0.6em' },
+  ], 'A sibling must restore the enclosing math size.')
+}
 
 console.log('Passed MathML report test.')

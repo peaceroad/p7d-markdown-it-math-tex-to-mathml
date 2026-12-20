@@ -5,7 +5,7 @@ import plugin from '../index.js'
 
 const render = (src, option = {}) => MarkdownIt({ html: true }).use(plugin, option).render(src)
 
-const options = { setMathJaxDataAttrs: false, mathmlMode: 'mathjax' }
+const options = { mathml: { mode: 'mathjax' } }
 
 const mathbb = render(String.raw`$\mathbb{R}$`, options)
 const mathbf = render(String.raw`$\mathbf{E}$`, options)
@@ -18,37 +18,37 @@ const tagged = render(String.raw`$$\tag{1} x$$`, options)
 assert.match(
   mathbb,
   /<mi mathvariant="double-struck">R<\/mi>/,
-  'Expected mathmlMode: mathjax to keep MathJax-like legacy double-struck output.'
+  'Expected MathJax mode to keep MathJax-like legacy double-struck output.'
 )
 assert.match(
   mathbf,
   /<mi mathvariant="bold">E<\/mi>/,
-  'Expected mathmlMode: mathjax to keep MathJax-like bold mathvariant output.'
+  'Expected MathJax mode to keep MathJax-like bold mathvariant output.'
 )
 assert.match(
   mathcal,
   /<mi mathvariant="script">A<\/mi>/,
-  'Expected mathmlMode: mathjax to keep MathJax-like script mathvariant output.'
+  'Expected MathJax mode to keep MathJax-like script mathvariant output.'
 )
 assert.match(
   mathfrak,
   /<mi mathvariant="fraktur">g<\/mi>/,
-  'Expected mathmlMode: mathjax to keep MathJax-like fraktur mathvariant output.'
+  'Expected MathJax mode to keep MathJax-like fraktur mathvariant output.'
 )
 assert.match(
   plain,
   /<mi>x<\/mi>/,
-  'Expected ordinary identifiers to remain unchanged in mathmlMode: mathjax.'
+  'Expected ordinary identifiers to remain unchanged in MathJax mode.'
 )
 assert.match(
   cancel,
   /<menclose notation="updiagonalstrike">/,
-  'Expected mathmlMode: mathjax to preserve non-Core menclose output.'
+  'Expected MathJax mode to preserve non-Core menclose output.'
 )
 assert.match(
   tagged,
   /<mlabeledtr>/,
-  'Expected mathmlMode: mathjax to preserve non-Core tagged-equation output.'
+  'Expected MathJax mode to preserve non-Core tagged-equation output.'
 )
 
-console.log('Passed mathmlMode: mathjax test.')
+console.log('Passed MathJax mode test.')

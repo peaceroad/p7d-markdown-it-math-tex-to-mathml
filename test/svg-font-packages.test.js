@@ -1,5 +1,7 @@
 import assert from 'assert'
+import { createRequire } from 'node:module'
 import mdit from 'markdown-it'
+import { MathJaxStix2Font } from '@mathjax/mathjax-stix2-font/mjs/svg.js'
 
 import mditMathTexToMathML from '../index.js'
 
@@ -7,13 +9,12 @@ const MARKDOWN = 'Inline $x+y$.\n\n$$x^2+y^2=z^2$$\n'
 
 const normalizeTrailing = (s) => `${s.replace(/[ \t]+$/gm, '').trimEnd()}\n`
 
-const renderSvg = (options) => {
+const renderSvg = (svg, source = MARKDOWN) => {
   const md = mdit({ html: true }).use(mditMathTexToMathML, {
-    useSvg: true,
-    setMathJaxDataAttrs: false,
-    ...options,
+    mathjax: { output: 'svg' },
+    svg,
   })
-  return normalizeTrailing(md.render(MARKDOWN))
+  return normalizeTrailing(md.render(source))
 }
 
 const assertSvgOutput = (html) => {
@@ -21,41 +22,32 @@ const assertSvgOutput = (html) => {
 }
 
 const compareFontNameToClass = (label, name, FontClass) => {
-  const byName = renderSvg({ svgFont: name })
-  const byClass = renderSvg({ svgFont: FontClass })
+  const byName = renderSvg({ font: name })
+  const byClass = renderSvg({ font: FontClass })
   assertSvgOutput(byName)
   assertSvgOutput(byClass)
   assert.strictEqual(byName, byClass, `SVG output mismatch for ${label}.`)
 }
 
 const defaultSvg = renderSvg({})
-const newcmSvg = renderSvg({ svgFont: 'newcm' })
+const newcmSvg = renderSvg({ font: 'newcm' })
 assertSvgOutput(defaultSvg)
 assertSvgOutput(newcmSvg)
 assert.strictEqual(defaultSvg, newcmSvg, 'Default SVG output should match newcm.')
 
-const tryImport = async (specifier) => {
-  try {
-    return await import(specifier)
-  } catch (error) {
-    const code = error?.code
-    const message = error?.message ?? ''
-    const missing =
-      code === 'ERR_MODULE_NOT_FOUND' ||
-      code === 'MODULE_NOT_FOUND' ||
-      message.includes('Cannot find package') ||
-      message.includes('Cannot find module')
-    if (missing) return null
-    throw error
-  }
-}
+compareFontNameToClass('stix2', 'stix2', MathJaxStix2Font)
+assert.strictEqual(renderSvg({ font: ' @mathjax/mathjax-STIX2-font ' }), renderSvg({ font: 'stix2' }))
 
-const stix2Module = await tryImport('@mathjax/mathjax-stix2-font/mjs/svg.js')
-if (!stix2Module) {
-  console.log('Skipping stix2 SVG font test; @mathjax/mathjax-stix2-font is not installed.')
-} else {
-  assert.ok(stix2Module.MathJaxStix2Font, 'MathJaxStix2Font export was not found.')
-  compareFontNameToClass('stix2', 'stix2', stix2Module.MathJaxStix2Font)
+const require = createRequire(import.meta.url)
+const cjsFont = require('@mathjax/mathjax-stix2-font/js/svg.js').MathJaxStix2Font
+for (const Font of [MathJaxStix2Font, cjsFont]) {
+  const font = new Font()
+  const load = font.loadDynamicFileSync
+  font.defineChars('normal', { 0x2B: [0.5, 0, 0.5, { p: '123 456L444 222L333 0' }] })
+  const output = renderSvg({ font, fontCache: 'none' }, '$★+\\mathscr{A}$')
+  assert.match(output, /d="M123 456L444 222L333 0Z"/, 'Keep the configured glyph on the supplied instance.')
+  assert.doesNotMatch(output, /<text\b/, 'Dynamic ranges should still produce SVG paths.')
+  assert.strictEqual(font.loadDynamicFileSync, load, 'The plugin must not replace the caller’s loader.')
 }
 
 console.log('Passed svg font package tests.')

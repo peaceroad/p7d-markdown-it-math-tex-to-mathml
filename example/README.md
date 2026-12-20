@@ -10,13 +10,13 @@ This directory is split into:
 Recommended entry points:
 
 - `generated/compare/example-mathml-compare.html`
-  Compare raw MathML in `mathmlMode: 'browser'` with the `math-newcm.css` and `math-stix2.css` baselines.
+  Compare raw MathML in `mathml: { mode: 'browser' }` with the `math-newcm.css` and `math-stix2.css` baselines.
 - `generated/compare/example-svg-compare.html`
-  Compare SVG output with `svgFont: 'newcm'` and `svgFont: 'stix2'`.
+  Compare SVG output with `svg: { font: 'newcm' }` and `svg: { font: 'stix2' }`.
 - `generated/compare/example-rendering-check-compare.html`
   Compare browser-mode raw MathML against SVG for browser-facing rendering checks.
 - `generated/compare/example-rendering-check-mode-compare.html`
-  Compare `mathmlMode: 'browser'` against `mathmlMode: 'mathjax'`.
+  Compare `mathml: { mode: 'browser' }` against `mathml: { mode: 'mathjax' }`.
 
 Most other pages in `generated/pages/` are single-view pages or iframe sources used by the compare pages.
 

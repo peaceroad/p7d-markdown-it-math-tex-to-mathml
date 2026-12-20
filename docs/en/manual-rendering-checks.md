@@ -33,7 +33,7 @@ node example/build-examples.js
 2. If the fixture source changed, regenerate the example HTML pages.
 3. Open the relevant rendering check pages in the target browser.
 4. Compare MathML and SVG output for the same expressions.
-5. When evaluating variant-sensitive output, also compare default MathML with `mathmlMode: 'mathjax'`.
+5. When evaluating variant-sensitive output, also compare default MathML with `mathml: { mode: 'mathjax' }`.
 6. If the issue appears on iOS Safari, compare normal page rendering with Reader mode.
 
 ## Verification Targets
@@ -63,7 +63,7 @@ Check representative variant samples:
 - `\mathfrak`
 
 This is mainly a visual sanity check. The exact serialized-output contract is already covered by automated tests.
-When comparing default MathML with `mathmlMode: 'mathjax'`, focus on whether explicit variant-origin glyph differences shrink enough to matter in practice.
+When comparing default MathML with `mathml: { mode: 'mathjax' }`, focus on whether explicit variant-origin glyph differences shrink enough to matter in practice.
 
 ### 3. Broad-package constructs
 

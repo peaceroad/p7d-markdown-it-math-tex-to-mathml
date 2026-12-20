@@ -220,7 +220,7 @@ visual defaults and layout/workaround rules such as:
 - `font-family: custom-math, math`
 - inline/block font-size and margin defaults
 - tagged-equation layout rules
-- `mathmlLayoutClass`-driven CSS hooks
+- `mathml.layoutClass`-driven CSS hooks
 - WebKit-specific heuristic spacing adjustments
 
 References:
@@ -359,7 +359,7 @@ This is defensive, but deliberate.
 
 ## CSS hook design for MathML
 
-This project also uses optional CSS hooks for layout tuning via `mathmlLayoutClass`.
+This project also uses optional CSS hooks for layout tuning via `mathml.layoutClass`.
 
 The key design choice is:
 

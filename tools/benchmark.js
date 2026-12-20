@@ -19,58 +19,73 @@ const layoutTargetCorpus = Array.from(
   (_, i) => `Layout ${i}: $f'(x)+|x|^2+\\int_0^1 x^{${i % 4}}\\,dx$.`
 ).join('\n')
 
-const layoutNoTargetCorpus = Array.from(
-  { length: 180 },
-  (_, i) => `Plain ${i}: $x_${i}+y_${i}=z_${i}$.`
-).join('\n')
-
 const blockCorpus = Array.from(
   { length: 80 },
   (_, i) => `$$\n\\sum_{k=0}^{${(i % 6) + 2}} a_k x^k = \\frac{x^2+${i + 1}}{${(i % 5) + 2}}\n$$`
 ).join('\n\n')
 
+const svgOptions = {
+  mathjax: { output: 'svg', containerWidth: 120 },
+  svg: { block: { linebreak: true } },
+}
+
 const benchmarkCases = {
   init: [
-    { name: 'mathml-default', options: { setMathJaxDataAttrs: false } },
-    { name: 'mathml-layoutclass', options: { setMathJaxDataAttrs: false, mathmlLayoutClass: true } },
-    {
-      name: 'svg-linebreaks',
-      options: {
-        useSvg: true,
-        setMathJaxDataAttrs: false,
-        svgLinebreaks: { inline: true, width: '6em' },
-      },
-    },
+    { name: 'mathml-default', options: {} },
+    { name: 'mathml-layoutclass', options: { mathml: { layoutClass: true } } },
+    { name: 'svg-linebreaks', options: svgOptions },
   ],
   render: [
     {
+      name: 'mathml-new-instance-first-render',
+      options: {},
+      fresh: true,
+      source: 'Inline $x+y$.',
+    },
+    {
+      name: 'unclosed-inline-dollars',
+      options: {},
+      source: 'foo $x '.repeat(4000),
+    },
+    {
       name: 'mathml-inline-default',
-      options: { setMathJaxDataAttrs: false },
+      options: {},
+      source: inlineCorpus,
+    },
+    {
+      name: 'mathml-inline-compact',
+      options: { mathml: { inline: { compact: true } } },
+      source: inlineCorpus,
+    },
+    {
+      name: 'mathml-inline-report',
+      options: { mathml: { report: true } },
       source: inlineCorpus,
     },
     {
       name: 'mathml-block-default',
-      options: { setMathJaxDataAttrs: false },
+      options: {},
       source: blockCorpus,
     },
     {
       name: 'mathml-layoutclass-no-targets',
-      options: { setMathJaxDataAttrs: false, mathmlLayoutClass: true },
-      source: layoutNoTargetCorpus,
+      options: { mathml: { layoutClass: true } },
+      source: inlineCorpus,
     },
     {
       name: 'mathml-layoutclass-targets',
-      options: { setMathJaxDataAttrs: false, mathmlLayoutClass: true },
+      options: { mathml: { layoutClass: true } },
       source: layoutTargetCorpus,
     },
     {
-      name: 'svg-linebreaks',
-      options: {
-        useSvg: true,
-        setMathJaxDataAttrs: false,
-        svgLinebreaks: { inline: true, width: '6em' },
-      },
+      name: 'svg-inline-linebreaks',
+      options: svgOptions,
       source: layoutTargetCorpus,
+    },
+    {
+      name: 'svg-block-linebreaks',
+      options: svgOptions,
+      source: blockCorpus,
     },
   ],
 }
@@ -109,16 +124,17 @@ const benchmarkInit = (definition, rounds, batchSize) => {
 }
 
 const benchmarkRender = (definition, rounds, warmupRounds, batchSize) => {
-  const md = createMd(definition.options)
+  const md = definition.fresh ? null : createMd(definition.options)
+  const render = () => (md ?? createMd(definition.options)).render(definition.source)
   for (let round = 0; round < warmupRounds; round++) {
-    md.render(definition.source)
+    render()
   }
 
   const samples = []
   for (let round = 0; round < rounds; round++) {
     const start = performance.now()
     for (let i = 0; i < batchSize; i++) {
-      md.render(definition.source)
+      render()
     }
     const end = performance.now()
     samples.push((end - start) / batchSize)

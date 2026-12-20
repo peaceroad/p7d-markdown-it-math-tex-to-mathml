@@ -3,15 +3,15 @@ import MarkdownIt from 'markdown-it'
 
 import plugin from '../index.js'
 
-const render = (src, option = {}) => MarkdownIt({ html: true }).use(plugin, option).render(src)
+const md = MarkdownIt({ html: true }).use(plugin)
 
-const mathbb = render(String.raw`$\mathbb{R}$`, { setMathJaxDataAttrs: false })
-const mathbf = render(String.raw`$\mathbf{E}$`, { setMathJaxDataAttrs: false })
-const mathcal = render(String.raw`$\mathcal{A}$`, { setMathJaxDataAttrs: false })
-const mathfrak = render(String.raw`$\mathfrak{g}$`, { setMathJaxDataAttrs: false })
-const plain = render(String.raw`$x$`, { setMathJaxDataAttrs: false })
-const cancel = render(String.raw`$$\cancel{x}$$`, { setMathJaxDataAttrs: false })
-const tagged = render(String.raw`$$\tag{1} x$$`, { setMathJaxDataAttrs: false })
+const mathbb = md.render(String.raw`$\mathbb{R}$`)
+const mathbf = md.render(String.raw`$\mathbf{E}$`)
+const mathcal = md.render(String.raw`$\mathcal{A}$`)
+const mathfrak = md.render(String.raw`$\mathfrak{g}$`)
+const plain = md.render(String.raw`$x$`)
+const cancel = md.render(String.raw`$$\cancel{x}$$`)
+const tagged = md.render(String.raw`$$\tag{1} x$$`)
 
 assert.match(
   mathbb,
@@ -61,4 +61,47 @@ assert.match(
   'Expected default MathML mode to preserve non-Core Presentation MathML constructs such as <mlabeledtr>.'
 )
 
-console.log('Passed default MathML mode interoperability contract test.')
+const spaced = '\\text{ a b }+\\text{ }+\\text{　}+\\verb|a  b|+x\\quad y+\\frac{x}{2}'
+for (const mode of ['browser', 'mathjax']) {
+  for (const setDataAttrs of [false, true]) {
+    const mathml = { mode, report: true }
+    const mathjax = { setDataAttrs }
+    const pretty = MarkdownIt().use(plugin, { mathjax, mathml })
+    const compactInline = MarkdownIt().use(plugin, { mathjax, mathml: { ...mathml, inline: { compact: true } } })
+    const compactBlock = MarkdownIt().use(plugin, { mathjax, mathml: { ...mathml, block: { compact: true } } })
+    const inline = '$' + spaced + '$'
+    const block = '$$\n' + spaced + '\n$$'
+    const env = {}
+    const compactEnv = {}
+    const formatted = pretty.renderInline(inline, env)
+    const compact = compactInline.renderInline(inline, compactEnv)
+    assert.match(formatted, />\n  </)
+    assert.strictEqual(compact, formatted.replace(/>\n *</g, '><'))
+    assert.match(compact, />&#xA0;a b&#xA0;<\/mtext>/)
+    assert.match(compact, />&#xA0;<\/mtext>/)
+    assert.match(compact, />&#x3000;<\/mtext>/)
+    assert.match(compact, />a&#xA0;&#xA0;b<\/mtext>/)
+    assert.match(compact, /<mspace width="1em"/)
+    assert.strictEqual(compact.includes('data-latex='), setDataAttrs)
+    assert.deepStrictEqual(compactEnv.mathmlReport, env.mathmlReport)
+    assert.strictEqual(compactBlock.render(block), pretty.render(block).replace(/>\n *</g, '><'))
+    assert.strictEqual(compactInline.render(block), pretty.render(block))
+    assert.strictEqual(compactBlock.renderInline(inline), formatted)
+    const multiline = compactInline.renderInline('$x+\r\ny$')
+    assert.strictEqual(multiline.includes('data-latex="x+\ny"'), setDataAttrs)
+    assert.doesNotMatch(multiline, />\n *</)
+
+    const data = compactInline.renderInline(
+      '$\\tiny\\data{mathvariant=bold,mathsize=big,custom=abc,mjx-extra=hidden}{x}$', compactEnv
+    )
+    assert.match(data, / data-custom="abc"/)
+    assert.match(data, / data-mathvariant="bold"/)
+    assert.match(data, / data-mathsize="big"/)
+    assert.strictEqual(data.includes(' data-mjx-extra="hidden"'), setDataAttrs)
+    assert.deepStrictEqual(compactEnv.mathmlReport, [], 'Custom data attributes are not MathML layout attributes.')
+    const quoted = compactInline.renderInline('$\\class{test " & <foo>}{x}$')
+    assert.match(quoted, / class="test &quot; &amp; &lt;foo&gt;"/)
+  }
+}
+
+console.log('Passed MathML interoperability and whitespace tests.')

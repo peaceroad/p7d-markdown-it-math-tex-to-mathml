@@ -4,23 +4,19 @@ import mdit from 'markdown-it'
 import mditMathTexToMathML from '../index.js'
 
 const mdDefault = mdit({ html: true }).use(mditMathTexToMathML, {
-  setMathJaxDataAttrs: false,
-  mathmlLayoutClass: true,
+  mathml: { layoutClass: true },
 })
 
 const mdCustom = mdit({ html: true }).use(mditMathTexToMathML, {
-  setMathJaxDataAttrs: false,
-  mathmlLayoutClass: { prime: 'prime-mark', msupBar: 'sup-bar', integral: 'integral-mark' },
+  mathml: { layoutClass: { prime: 'prime-mark', msupBar: 'sup-bar', integral: 'integral-mark' } },
 })
 
 const mdPrimeOnly = mdit({ html: true }).use(mditMathTexToMathML, {
-  setMathJaxDataAttrs: false,
-  mathmlLayoutClass: 'prime-only',
+  mathml: { layoutClass: 'prime-only' },
 })
 
 const mdStringMap = mdit({ html: true }).use(mditMathTexToMathML, {
-  setMathJaxDataAttrs: false,
-  mathmlLayoutClass: 'prime-string,sup-string,integral-string',
+  mathml: { layoutClass: 'prime-string,sup-string,integral-string' },
 })
 
 const source = String.raw`$$f'(x) + g''(x) + h'''(x) + |x|^2 + \int_0^1 x\,dx$$`
@@ -78,5 +74,16 @@ assert.match(
   /<msubsup class="integral-string">\s*<mo[^>]*>(?:&#x222B;|&#8747;|&int;)<\/mo>/,
   'Missing string-mapped integral class.'
 )
+
+for (const mode of ['browser', 'mathjax']) {
+  const md = mdit().use(mditMathTexToMathML, { mathml: { mode, layoutClass: ',bar,integral' } })
+  assert.match(md.renderInline('$\\int_0^1 x$'), /<msubsup class="integral">/,
+    'A subscript immediately after \\int must not suppress the integral class.')
+  assert.match(md.renderInline('$|x|^2$'), /<msup class="bar">/)
+  assert.doesNotMatch(md.renderInline("$f'$"), /class=/, 'Empty class slots must retain their position.')
+  md.renderInline('$\\newcommand{\\myintegral}{\\int}$')
+  assert.match(md.renderInline('$\\myintegral_0^1 x$'), /<msubsup class="integral">/,
+    'Class matching should work on expanded TeX macros.')
+}
 
 console.log('Passed mathml prime/msup class test.')

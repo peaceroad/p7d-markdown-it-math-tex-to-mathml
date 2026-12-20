@@ -3,11 +3,9 @@ import MarkdownIt from 'markdown-it'
 
 import plugin from '../index.js'
 
-const mdDefault = new MarkdownIt({ html: true }).use(plugin, {
-  setMathJaxDataAttrs: false,
-})
+const mdDefault = new MarkdownIt({ html: true }).use(plugin)
 const mdWithData = new MarkdownIt({ html: true }).use(plugin, {
-  setMathJaxDataAttrs: true,
+  mathjax: { setDataAttrs: true },
 })
 
 const variantSource = String.raw`$$\mathbf{E} \in \mathbb{R}^{(P^2 \cdot C) \times D}$$`

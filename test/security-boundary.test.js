@@ -6,9 +6,7 @@ import plugin from '../index.js'
 
 const SECURITY_INPUT = String.raw`$\href{javascript:alert(1)}{x}$ $\style{color:red}{y}$ $\class{demo}{z}$`
 
-const broadOutput = new MarkdownIt({ html: false }).use(plugin, {
-  setMathJaxDataAttrs: false,
-}).render(SECURITY_INPUT)
+const broadOutput = new MarkdownIt({ html: false }).use(plugin).render(SECURITY_INPUT)
 
 assert.ok(
   broadOutput.includes('href="javascript:alert(1)"'),
@@ -18,8 +16,7 @@ assert.ok(broadOutput.includes('style="color:red"'), 'Broad TeX packages should 
 assert.ok(broadOutput.includes('class="demo"'), 'Broad TeX packages should preserve author-supplied class output.')
 
 const restrictedOutput = new MarkdownIt({ html: false }).use(plugin, {
-  setMathJaxDataAttrs: false,
-  texPackages: ['base'],
+  mathjax: { texPackages: ['base'] },
 }).render(SECURITY_INPUT)
 
 assert.ok(!restrictedOutput.includes('href="javascript:alert(1)"'), 'A base-only package allowlist should disable \href.')

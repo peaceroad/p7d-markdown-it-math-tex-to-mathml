@@ -17,7 +17,7 @@
 
 ### 1. native MathML のフォント
 
-`useSvg` が `false` のとき、この plugin は raw の `<math>` を出します。
+`mathjax.output` を省略するか `'mathml'` にすると、この plugin は raw の `<math>` を出します。
 
 このモードでは:
 
@@ -39,7 +39,7 @@
 
 ### 2. MathJax SVG 用フォントパッケージ
 
-`useSvg` が `true` のときは、MathJax が SVG を生成し、その内部で自前の font data を扱います。
+`mathjax.output` を `'svg'` にすると、MathJax が SVG を生成し、その内部で自前の font data を扱います。
 
 このモードで関係するのは、次のような MathJax font package です。
 
@@ -89,31 +89,15 @@ MathJax の公式 demo については:
 
 ## この plugin での写像
 
-この plugin は、MathJax の output option をそのまま露出するのではなく、SVG 専用の plugin option へ写像しています。
+このプラグインでは、`mathjax: { output: 'svg' }` のときに次の設定を MathJax に渡します。
 
-- `svgFont`
-- `svgFontPath`
-- `svgFontCache`
-- `svgScale`
+- `svg.font` で指定したフォントクラスやインスタンスを MathJax の `fontData` に渡す
+- `svg.fontCache` で字形の埋め込み方を指定する
+- `svg.scale` で表示倍率を指定する
+- `svg.block.linebreak` の既定値は `false`。`true` にすると、`mathjax.containerWidth`（既定値は 680 ピクセル）を基準にブロック数式を折り返す。`'80%'` や `'24em'` のように幅を指定することもできる。改行位置は SVG の生成時に決まる
+- `svg.inline.linebreak` でインライン数式の分割を切り替える。既定値は `true`
 
-対応関係はこうです。
-
-- `svgFont` -> この plugin が MathJax SVG font class を受け取り、`fontData` として渡す
-- `svgFontPath` -> MathJax の `fontPath`
-- `svgFontCache` -> MathJax SVG の `fontCache`
-- `svgScale` -> MathJax output の `scale`
-
-これらは `useSvg: true` のときだけ効きます。
-
-raw MathML 出力では、フォントは `svgFont` ではなくページ CSS で決まります。
-
-つまり関係としては、
-
-- MathJax 公式 docs は `output.font` と `fontPath` で説明している
-- この plugin は `svgFont` / `svgFontPath` を公開している
-- 明示的な font 切り替えでは、呼び出し側に `output.font` の文字列をそのまま渡させるのではなく、font class / `fontData` を使う
-
-という整理です。
+MathML 出力のフォントはページの CSS で指定します。
 
 ## 公式 demo の flow との違い
 
@@ -129,7 +113,7 @@ MathJax の公式 demo は、基本的に promise-based な使い方を前提に
 
 - TeX extension は module setup 時に preload する
 - MathML 変換は同期のままにする
-- SVG は MathJax の dynamic loading path に対して同期 bridge を張る
+- Node で SVG を出力するときは、追加の字形を同期的に読み込む
 
 これは「MathJax の generic な推奨 flow をそのまま使っている」という意味ではありません。
 同期 markdown-it plugin という前提に合わせた adaptation です。
@@ -158,18 +142,18 @@ MathJax の公式 demo は、基本的に promise-based な使い方を前提に
 
 Node では:
 
-- `svgFont` に class か `'newcm'`, `'stix2'` などの文字列 shorthand を渡せる
-- `svgFont` を省略すると default の `newcm` 経路を使う
-- `svgFontPath` は MathJax の `fontPath` に渡る
-- `svgFontCache` は MathJax SVG の `fontCache` に渡る
+- `svg.font` にはフォントクラス、インスタンス、`'newcm'` や `'stix2'` などの名前を指定できる。インスタンスに登録済みの字形も使える
+- `svg.font` を省略すると default の `newcm` 経路を使う
 - MathJax に既存の同期 `asyncLoad` bridge があれば、この plugin はそれと合成して使う
 - 既存の `asyncLoad` が非同期なら、黙って上書きせず SVG render 時に明示エラーにする
 
 ブラウザ / bundler では:
 
-- `svgFont` は font class import が必須
+- `svg.font` を指定する場合は、インポートしたフォントクラスか、そのインスタンスを渡す
 - 文字列 shorthand は解決しない
-- `svgFontPath` は SVG font asset の取得先として使える
+- 追加の字形は `md.render()` の前に読み込んでおく。[README の NewCM の例](../../README.md#svg-math-output-optional)を参照
+
+このプラグインで MathJax 4.1.3 を使う場合、追加の字形モジュールの読み込み先はフォントの `dynamicPrefix` で決まります。旧設定の `svgFontPath` は廃止したため、設定に残っている場合は削除してください。
 
 ## MathML で使うフォント
 
@@ -258,10 +242,8 @@ import plugin from '@peaceroad/markdown-it-math-tex-to-mathml'
 import { MathJaxStix2Font } from '@mathjax/mathjax-stix2-font/mjs/svg.js'
 
 const md = mdit({ html: true }).use(plugin, {
-  useSvg: true,
-  svgFont: MathJaxStix2Font,
-  svgFontPath: '/fonts/mathjax/stix2',
-  svgFontCache: 'local',
+  mathjax: { output: 'svg' },
+  svg: { font: MathJaxStix2Font, fontCache: 'local' },
 })
 ```
 
@@ -272,14 +254,12 @@ import mdit from 'markdown-it'
 import plugin from '@peaceroad/markdown-it-math-tex-to-mathml'
 
 const md = mdit({ html: true }).use(plugin, {
-  useSvg: true,
-  svgFont: 'stix2',
-  svgFontPath: '/fonts/mathjax/stix2',
-  svgFontCache: 'local',
+  mathjax: { output: 'svg' },
+  svg: { font: 'stix2', fontCache: 'local' },
 })
 ```
 
-`svgFont` を省略した場合は、default の New Computer Modern SVG font 経路を使います。
+`svg.font` を省略した場合は、default の New Computer Modern SVG font 経路を使います。
 
 ## 実務的な覚え方
 

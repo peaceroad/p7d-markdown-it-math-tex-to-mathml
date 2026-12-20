@@ -225,7 +225,7 @@ layout/workaround をまとめたものです。たとえば:
 - `font-family: custom-math, math`
 - inline/block の font-size と margin
 - `\tag{}` 用の layout
-- `mathmlLayoutClass` 用の CSS hook
+- `mathml.layoutClass` 用の CSS hook
 - WebKit 向けの heuristic な spacing 調整
 
 参照:
@@ -354,7 +354,7 @@ article * {
 
 ## MathML の CSS hook 設計について
 
-このプロジェクトでは、`mathmlLayoutClass` によって optional な CSS hook も使っています。
+このプロジェクトでは、`mathml.layoutClass` によって optional な CSS hook も使っています。
 
 ここでの基本方針は明確です。
 

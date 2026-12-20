@@ -5,15 +5,57 @@ import mditMathTexToMathML from '../index.js'
 
 const normalizeTrailing = (s) => `${s.replace(/[ \t]+$/gm, '').trimEnd()}\n`
 
-const md = mdit({ html: true }).use(mditMathTexToMathML, {
-  setMathJaxDataAttrs: false,
-})
+const md = mdit({ html: true }).use(mditMathTexToMathML)
 
 const [blockToken] = md.parse('$$x+y$$', {})
 assert.strictEqual(blockToken.type, 'html_block', 'Block math should use markdown-it\'s HTML block token type.')
 assert.strictEqual(blockToken.block, true, 'StateBlock.push() should mark the block math token as block-level.')
 assert.strictEqual(blockToken.level, 0, 'StateBlock.push() should assign the current block nesting level.')
 assert.deepStrictEqual(blockToken.map, [0, 1], 'Block math should preserve its source-line map.')
+
+for (const source of ['$$x+y$$', '$$\r\nx+y\r\n$$']) {
+  const input = '前文\r\n' + source + '\r\n後文'
+  const tokens = md.parse(input, {})
+  const end = source.split('\n').length + 1
+  assert.deepStrictEqual(tokens.filter(t => t.map && t.type !== 'inline').map(t => [t.type, t.map]), [
+    ['paragraph_open', [0, 1]], ['html_block', [1, end]], ['paragraph_open', [end, end + 1]],
+  ])
+  assert.strictEqual(md.render(input), '<p>前文</p>\n' + blockToken.content + '<p>後文</p>\n')
+}
+
+const plain = mdit({ html: true })
+for (const source of [
+  '前文\n$$\nx\n後文',
+  '前文\n$$x$$ trailing',
+  '前文\n$$$$',
+  '前文\n\\$$x$$',
+  '前文\n    $$x$$',
+  '    $$\n    x\n    $$',
+  '- 前文\n  $$\n- 本文\n$$',
+  '> 前文\n> $$\n> x\n$$',
+]) {
+  assert.strictEqual(md.render(source), plain.render(source), source)
+}
+
+for (const [source, level] of [
+  ['> 前文\n> $$\n> x+y\n> $$', 1],
+  ['- 前文\n  $$\n  x+y\n  $$', 2],
+  ['> 前文\n$$\nx+y\n$$', 0],
+  ['- 前文\n$$\nx+y\n$$', 0],
+]) {
+  const token = md.parse(source, {}).find(t => t.type === 'html_block')
+  assert.strictEqual(token.level, level, source)
+  assert.deepStrictEqual(token.map, [1, 4], source)
+  assert.strictEqual(token.content, blockToken.content, source)
+}
+
+const reporting = mdit().use(mditMathTexToMathML, { mathml: { report: true } })
+for (const expression of ['$$\\cancel{x}$$', '$$\n\\cancel{x}\n$$']) {
+  const env = {}
+  reporting.render('前文\n' + expression + '\n後文', env)
+  assert.strictEqual(env.mathmlReport.length, 1, 'Silent block probes must not convert TeX.')
+  assert.strictEqual(env.mathmlReport[0].display, true)
+}
 
 assert.strictEqual(
   normalizeTrailing(md.render('$$x+y$$')),
@@ -199,5 +241,44 @@ assert.strictEqual(
 </math></p>`),
   'An escaped dollar inside \\text should remain part of the MathJax input.'
 )
+
+// Count dollar searches, not elapsed time, for a paragraph with no valid close.
+const scanMd = mdit().use(mditMathTexToMathML)
+scanMd.inline.ruler.enableOnly(['math_inline'])
+const [scanMath] = scanMd.inline.ruler.getRules('')
+const count = 500
+const raw = '$x '.repeat(count)
+let probes = 0
+const src = {
+  charCodeAt: (pos) => raw.charCodeAt(pos),
+  indexOf: (needle, pos) => {
+    probes++
+    return raw.indexOf(needle, pos)
+  },
+}
+const state = { src, posMax: raw.length }
+for (let pos = 0; pos < raw.length; pos += 3) {
+  state.pos = pos
+  assert.strictEqual(scanMath(state, true), false)
+}
+assert.ok(probes <= count, 'Unclosed candidates should not rescan the same suffix.')
+assert.strictEqual(md.renderInline(raw), raw)
+
+// The same state may be revisited with a narrower link label or new input.
+const range = { src: '$x$1', pos: 0, posMax: 4 }
+assert.strictEqual(scanMath(range, true), false)
+range.posMax = 3
+assert.strictEqual(scanMath(range, true), true)
+assert.strictEqual(range.pos, 3)
+range.pos = 0
+range.src = '$xy'
+assert.strictEqual(scanMath(range, true), false)
+range.src = '$y$'
+assert.strictEqual(scanMath(range, true), true)
+assert.strictEqual(range.pos, 3)
+
+assert.strictEqual(md.renderInline('$5x $y$'), '$5x ' + md.renderInline('$y$'),
+  'An early rejection is not an exhaustive search.')
+assert.strictEqual(md.renderInline('[$x$](url) $y'), '<a href="url">' + md.renderInline('$x$') + '</a> $y')
 
 console.log('Passed parser boundary tests.')

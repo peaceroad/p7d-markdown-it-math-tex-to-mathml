@@ -17,7 +17,7 @@ There are really two font stories here.
 
 ### 1. Native MathML font selection
 
-When `useSvg` is `false`, this plugin emits raw `<math>` markup.
+When `mathjax.output` is omitted or set to `'mathml'`, this plugin emits raw `<math>` markup.
 
 In that mode:
 
@@ -39,7 +39,7 @@ Examples of real fonts in this category are:
 
 ### 2. MathJax SVG font packages
 
-When `useSvg` is `true`, MathJax generates SVG output and manages its own font data.
+When `mathjax.output` is `'svg'`, MathJax generates SVG output and manages its own font data.
 
 In that mode, the relevant fonts are MathJax font packages such as:
 
@@ -87,29 +87,15 @@ Important points from the MathJax docs:
 
 ## Plugin Mapping of MathJax Settings
 
-This plugin does not expose MathJax's output options verbatim. Instead it gives SVG-specific plugin options:
+The following settings apply when `mathjax.output` is `'svg'`.
 
-- `svgFont`
-- `svgFontPath`
-- `svgFontCache`
-- `svgScale`
+- `svg.font` supplies a MathJax SVG font class or instance as `fontData`
+- `svg.fontCache` controls how SVG glyphs are embedded
+- `svg.scale` sets the output scale
+- `svg.block.linebreak` defaults to `false`. Set it to `true` to wrap at `mathjax.containerWidth` (680 pixels by default) or supply a target such as `'80%'` or `'24em'`. MathJax computes the rows at conversion time.
+- `svg.inline.linebreak` independently controls inline segmentation and defaults to `true`.
 
-Project-specific mapping:
-
-- `svgFont` -> this plugin resolves or accepts a MathJax SVG font class and passes it as `fontData`
-- `svgFontPath` -> MathJax `fontPath`
-- `svgFontCache` -> MathJax SVG `fontCache`
-- `svgScale` -> MathJax output `scale`
-
-These options only apply when `useSvg: true`.
-
-For raw MathML output, the font is controlled by your page CSS, not by `svgFont`.
-
-So the relationship is:
-
-- MathJax's public docs talk about `output.font` and `fontPath`
-- this plugin exposes `svgFont` / `svgFontPath`
-- for explicit font switching, this plugin uses MathJax font classes (`fontData`) rather than asking callers to pass MathJax's raw `output.font` strings through unchanged
+Page CSS controls the font for raw MathML.
 
 ## Difference from the Official Demo Flow
 
@@ -126,7 +112,7 @@ So this project intentionally specializes the MathJax flow:
 
 - TeX extensions are preloaded at module setup time
 - MathML conversion stays synchronous
-- SVG output uses a synchronous bridge for MathJax's dynamic loading path
+- Node SVG output uses a synchronous bridge for MathJax's dynamic loading path
 
 That is not a claim that this plugin follows MathJax's preferred generic
 runtime flow verbatim.
@@ -156,18 +142,18 @@ The source CSS for those public files lives in:
 
 In Node:
 
-- `svgFont` may be a class or a string shorthand such as `'newcm'` or `'stix2'`
-- omitted `svgFont` is treated as the default `newcm` path
-- `svgFontPath` maps to MathJax's `fontPath`
-- `svgFontCache` maps to MathJax's SVG `fontCache`
+- `svg.font` accepts a class, an instance with configured glyphs, or a name such as `'newcm'` or `'stix2'`
+- omitted `svg.font` is treated as the default `newcm` path
 - if MathJax already has a synchronous `asyncLoad` bridge, this plugin composes with it
 - if MathJax already has a non-synchronous `asyncLoad` bridge, SVG rendering throws a clear error rather than silently overriding it
 
 In browsers/bundlers:
 
-- `svgFont` must be a font class import
+- supply an imported font class or an instance when setting `svg.font`
 - string shorthands are not resolved
-- `svgFontPath` still controls where MathJax fetches SVG font assets
+- load additional glyphs before calling `md.render()`, as in the [NewCM example in the README](../../README.md#svg-math-output-optional)
+
+In this integration with MathJax 4.1.3, the font's `dynamicPrefix` determines the location of additional glyph modules. Remove the obsolete `svgFontPath` option from existing configurations.
 
 ## MathML Font Choice
 
@@ -257,10 +243,8 @@ import plugin from '@peaceroad/markdown-it-math-tex-to-mathml'
 import { MathJaxStix2Font } from '@mathjax/mathjax-stix2-font/mjs/svg.js'
 
 const md = mdit({ html: true }).use(plugin, {
-  useSvg: true,
-  svgFont: MathJaxStix2Font,
-  svgFontPath: '/fonts/mathjax/stix2',
-  svgFontCache: 'local',
+  mathjax: { output: 'svg' },
+  svg: { font: MathJaxStix2Font, fontCache: 'local' },
 })
 ```
 
@@ -271,14 +255,12 @@ import mdit from 'markdown-it'
 import plugin from '@peaceroad/markdown-it-math-tex-to-mathml'
 
 const md = mdit({ html: true }).use(plugin, {
-  useSvg: true,
-  svgFont: 'stix2',
-  svgFontPath: '/fonts/mathjax/stix2',
-  svgFontCache: 'local',
+  mathjax: { output: 'svg' },
+  svg: { font: 'stix2', fontCache: 'local' },
 })
 ```
 
-If you omit `svgFont`, the plugin follows the default New Computer Modern SVG font path.
+If you omit `svg.font`, the plugin follows the default New Computer Modern SVG font path.
 
 ## Recommended mental model
 
