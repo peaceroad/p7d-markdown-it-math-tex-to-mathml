@@ -27,19 +27,12 @@ const readSource = async (filename) => {
   return content.replace(/\r\n/g, '\n').trim()
 }
 
-const stripCssComments = (content) => content.replace(/\/\*[\s\S]*?\*\//g, '').trim()
-
-const compactGeneratedCss = (content) =>
-  content
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
-
 const check = process.argv.includes('--check')
 
 for (const target of buildTargets) {
   const parts = await Promise.all(target.sources.map(readSource))
-  const output = `${compactGeneratedCss(stripCssComments(parts.join('\n\n')))}\n`
+  // Keep the rationale next to the rules in the standalone stylesheets.
+  const output = parts.join('\n\n') + '\n'
   const file = path.join(styleDir, target.output)
   if (check) {
     if ((await fs.readFile(file, 'utf8')).replace(/\r\n/g, '\n') !== output) {

@@ -5,3 +5,9 @@
   font-style: normal;
   font-weight: 400;
 }
+
+/* STIX Two Math needs less clearance at the upper right of a slanted
+ * identifier. Keep the same script sizing and placement rule as NewCM. */
+:root {
+  --math-superscript-gap: 0.1em;
+}

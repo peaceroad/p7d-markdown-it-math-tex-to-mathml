@@ -38,7 +38,7 @@ const links = mathSamples.map(({ title, group }, i) => {
 
 function settings() {
   const mode = compare.value
-  const canSelectFormat = mode === 'css' || mode === 'font'
+  const canSelectFormat = ['css', 'font', 'spacing'].includes(mode)
   const svg = canSelectFormat && format.value === 'svg'
   const chooseFont = mode !== 'font'
   const mathOnly = !svg && mode !== 'output'
@@ -51,13 +51,17 @@ function settings() {
   byId('local').hidden = !chooseFont || font.value !== 'file'
   const name = font.value
   const contexts = {
+    spacing: '和文の行内式の前後を A では 0、B では配布 CSS の 0.125em にします。見本 07 の変数の両側と、見本 19 の行頭や読点の直前を比べてください。',
+    superscript: CSS.supports('display', 'math')
+      ? '同じ書体と文字サイズで、A だけ上付きの前余白を 0 にします。見本 19 の F の右肩と指数、T の上下の添字を比べてください。'
+      : 'このブラウザーでは配布 CSS の上付きの補正が働かないため、A と B の位置は同じです。',
     classes: 'B の黄色は見本用の強調です。配布 CSS だけではクラスに色や拡大率は付きません。見本 08 で 3 種類の対象を確認できます。',
     compact: 'B だけ mathml.block.compact を true にして、独立式の整形用の改行と字下げを省きます。見本 05 で式の字間と横スクロール量を比べてください。',
     mode: '同じ CSS を適用し、MathML の出力方法だけを変えます。見本 10 では数式用の文字と属性の違いを確認できます。',
     output: 'MathML はブラウザーが組版します。SVG の字形と改行位置は変換時に決まります。',
   }
   byId('context').textContent = contexts[mode] || (svg
-    ? 'SVG の字形は生成済みです。CSS は余白や横スクロールなど、外枠の配置を制御します。'
+    ? 'SVG の字形は生成済みです。CSS は外枠の配置と、行内式の画像どうしの空きや改行を制御します。'
     : chooseFont && ['file', 'system'].includes(name)
       ? 'math-newcm.css を読み込み、見本用の CSS で font-family のみ変更します。' : '')
 
@@ -71,16 +75,26 @@ function settings() {
       css: ['配布 CSS なし', '配布 CSS あり'],
       font: [labels.newcm, labels.stix2],
       output: ['MathML', 'SVG'],
+      spacing: ['前後の余白なし', '配布 CSS の既定値'],
+      superscript: ['上付きの前余白なし', '配布 CSS の既定値'],
       mode: ['browser', 'mathjax'],
       compact: ['整形用空白あり', '整形用空白なし'],
       classes: ['クラスなし', 'クラスあり'],
     }
     const key = isSVG ? face : i === 0 ? 'mathml' : variant
+    const zeroMargin = mode === 'spacing' && i === 0
     return {
       letter, name: names[mode][i], sheet, svg: isSVG, font: face, classes: mode === 'classes',
+      zeroMargin,
+      noScriptGap: mode === 'superscript' && i === 0,
       html: mathSamples[current][key] ?? mathSamples[current].mathml,
     }
   })
+}
+
+function spacingOverride(config) {
+  if (config.noScriptGap) return '--math-superscript-gap'
+  if (config.zeroMargin) return config.svg ? '--math-svg-inline-margin-inline' : '--math-inline-margin-inline'
 }
 
 async function loadFont(doc, config, selected) {
@@ -115,7 +129,9 @@ async function renderPane(pane) {
   const highlight = classes ? '.math-layout-prime, .math-layout-integral, .math-layout-msup-bar { background: #ffe599 }' : ''
   const loaded = new Promise(resolve => { frame.onload = resolve })
   frame.srcdoc = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><style>
-    body { margin: 0; color: #172f35; font: 1rem/1.9 "Yu Mincho", "Hiragino Mincho ProN", serif; hanging-punctuation: first }
+    /* Use the same black on white in both panes so thin scripts and SVG
+       strokes stay legible without changing the fonts or their metrics. */
+    body { margin: 0; color: #000; background: #fff; font: 1rem/1.9 "Yu Mincho", "Hiragino Mincho ProN", serif; hanging-punctuation: first }
     main { display: flow-root; padding-block: 1px }
     p { margin-block: .4rem }
     ul { padding-inline-start: 1.4rem }
@@ -126,6 +142,8 @@ async function renderPane(pane) {
   await loaded
   const doc = frame.contentDocument
   doc.title = caption
+  const spacing = spacingOverride(config)
+  if (spacing) doc.body.style.setProperty(spacing, '0')
   doc.body.classList.toggle('tracking', byId('tracking').checked)
   const info = el.querySelector('.font-info')
   if (sheet) {
@@ -155,9 +173,11 @@ function measure(pane) {
   const { frame, el, config } = pane
   const doc = frame.contentDocument
   const main = doc.querySelector('main')
-  // Leave room for the native scrollbar of the unstyled control.
+  // Descenders in unstyled fractions can extend below the main box.
+  // Measure the body so a vertical scrollbar doesn't narrow just one pane.
+  const height = Math.max(Math.ceil(main.getBoundingClientRect().height), doc.body.scrollHeight)
   const extra = doc.documentElement.scrollWidth > doc.body.clientWidth ? 20 : 0
-  frame.style.blockSize = Math.ceil(main.getBoundingClientRect().height) + extra + 2 + 'px'
+  frame.style.blockSize = height + extra + 2 + 'px'
   pane.rows = inspectSample(doc, config)
   el.querySelector('.pixels').textContent = pane.rows.get('本文幅').value
   const status = el.querySelector('.status')
@@ -216,9 +236,12 @@ function showReadings() {
 
 function showMarkup() {
   if (!byId('markup').open) return
-  const { sheet, html } = panes[byId('side').selectedIndex].config
+  const config = panes[byId('side').selectedIndex].config
+  const { sheet, html } = config
   const link = sheet ? `<link rel="stylesheet" href="../style/${sheet}">\n\n` : ''
-  byId('html').textContent = link + html
+  const spacing = spacingOverride(config)
+  const override = spacing ? `<style>body { ${spacing}: 0; }</style>\n\n` : ''
+  byId('html').textContent = link + override + '<main lang="ja">\n' + html + '</main>'
 }
 
 function updateLayout() {
@@ -281,6 +304,9 @@ function navigate() {
   current = Number(location.hash.slice(1)) - 1
   if (!links[current]) current = 0
   render()
+  // Keep the selected entry in view when opening a late sample by URL
+  // or following the arrows through the scrollable list.
+  links[current].scrollIntoView({ block: 'nearest' })
   window.scrollTo(0, 0)
 }
 picker.onchange = () => { location.hash = number(Number(picker.value)) }

@@ -2,9 +2,9 @@
 
 This markdown-it plugin uses MathJax v4 to convert inline (`$...$`) and block (`$$...$$`) TeX expressions to MathML or SVG. MathML is the default.
 
-**Upgrading to 0.4.0** — If you pass options to `.use()`, see the [migration guide](#migrating-from-the-flat-options). Version 0.4.0 rejects the old top-level keys. Calls without options need no changes.
+**Upgrading from 0.4.0** — Version 0.5.0 exports the [stylesheets](#styling-mathml) for CSS-aware bundlers. If you use these styles, check the new inline size and spacing, superscripts and equation numbers on narrow pages. Remove overrides of the retired `--math-letter-spacing` property. Scripts that replace an existing NewCM WOFF2 file now need `--force`. Plugin options and generated markup are unchanged.
 
-**Changes since 0.4.0** — The package now exports the [stylesheets](#styling-mathml) for CSS-aware bundlers. If you override the distributed MathML styles, review equation numbers on narrow pages and remove overrides of the retired `--math-letter-spacing` property. Scripts that regenerate an existing NewCM WOFF2 file now need `--force`.
+**Upgrading from 0.3.x or earlier** — If you pass options to `.use()`, see the [migration guide](#migrating-from-the-flat-options). Since 0.4.0 the plugin rejects the old top-level keys. Calls without options need no changes.
 
 ## Install
 
@@ -192,7 +192,7 @@ const md = mdit().use(mditMathTexToMathML, {
 ```
 
 - `svg.block.linebreak` defaults to `false`. Set it to `true` to wrap at `100%` of `mathjax.containerWidth`. For a different target, use a positive percentage such as `'80%'` (384 pixels in this example) or a length such as `'24em'` or `'360px'`. Supported units are `%`, `em`, `ex`, `px`, `pt`, `pc`, `in`, `mm`, `cm` and `mu`. Bare numbers and invalid lengths fail at setup.
-- `svg.inline.linebreak` defaults to `true`, allowing an inline expression such as `$x+y$` to split into multiple SVGs at possible line breaks. Set it to `false` to keep each inline expression together. The distributed SVG stylesheet uses an `inline-block` wrapper. Actual line breaks depend on the available space and page CSS.
+- `svg.inline.linebreak` defaults to `true`, allowing an inline expression such as `$x+y$` to split into multiple SVGs at possible line breaks. Set it to `false` to keep each inline expression together. The distributed SVG stylesheet uses an `inline-block` wrapper. Keep the `mjx-break` elements and their spaces between SVGs. The stylesheet uses them for operator spacing and explicit line breaks. Automatic wrapping depends on the available space and page CSS.
 
 MathJax lays out the rows of a block inside one outer SVG at conversion time. A numbered equation can contain nested SVGs. An indivisible expression can exceed the target width. Resizing the page does not recalculate the rows. Inline segmentation is independent of the block width.
 
@@ -249,7 +249,7 @@ Neither attrs plugin applies these suffixes directly to the generated MathML or 
 
 This plugin does not force a MathML font by itself. For MathML output, the browser will use whatever math-capable font your page selects, so use CSS to pin one and to style the `math-layout-*` classes emitted by `mathml.layoutClass`.
 
-The bundled styles leave script sizes, primes and integral spacing to the browser and math font. To tune these in your own stylesheet, enable `mathml.layoutClass` and target its classes.
+The bundled styles leave script sizes and integral spacing to the browser and math font. In browsers that support `display: math`, the styles add a small gap before superscripts on identifiers, including primes. To tune the gap, set `--math-superscript-gap` on the article. To target primes, superscripted bars or integrals individually, enable `mathml.layoutClass` and style the resulting classes.
 
 ```js
 const md = mdit().use(mditMathTexToMathML, {
@@ -258,6 +258,8 @@ const md = mdit().use(mditMathTexToMathML, {
 ```
 
 Use either `style/math-newcm.css` or `style/math-stix2.css`. With a CSS-aware bundler you can import a stylesheet directly, for example `import '@peaceroad/markdown-it-math-tex-to-mathml/style/math-newcm.css'`. Both look up locally installed fonts by PostScript name and full name, then fall back to the browser's math font. Replace the `@font-face` source in your copy to self-host the font. For SVG output, use `style/math-svg.css`.
+
+Inline MathML uses `1.05em`. In Japanese text (`:lang(ja)`, including `ja-JP`), the styles add `0.125em` on each side of inline MathML and SVG. Write `変数$x$と` without spaces and set `lang="ja"` on the document or passage. Other languages and unmarked documents get no extra space. To turn off the gap in an article that already uses spaces, set `--math-inline-margin-inline` and `--math-svg-inline-margin-inline` to `0` on that article. Display equations have `1.5em` of vertical spacing on each side by default.
 
 Explicitly upright identifiers such as `\mathrm{x}` stay upright. For a single numbered equation or two-column `align`, the styles reserve space for the number and move it below the formula when the outer table is narrower than 24em. Preserve the `mjx-eqn` prefix on label cell IDs when processing the HTML. Long display equations can scroll horizontally. This does not re-run MathJax line breaking.
 

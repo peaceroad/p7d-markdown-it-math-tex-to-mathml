@@ -5,3 +5,9 @@
   font-style: normal;
   font-weight: 400;
 }
+
+/* Slanted capitals in NewCM need more clearance than in STIX Two Math.
+ * The shared rule measures this gap in the superscript's own em. */
+:root {
+  --math-superscript-gap: 0.18em;
+}

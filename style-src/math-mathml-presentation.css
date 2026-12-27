@@ -1,13 +1,17 @@
 /*
  * Presentation defaults for the two standalone MathML stylesheets.
  * Let the math font and math-depth size scripts, delimiters and operators.
- * mathml.layoutClass exposes hooks for local adjustments.
+ * An exponent can be a token or a row containing the same token. Scaling
+ * only direct children of msup makes those equivalent inputs disagree.
+ * Keep mathml.layoutClass as hooks for local adjustments. In particular,
+ * pulling an integrand toward the integral can cover either limit.
  */
 :root {
-  --math-inline-font-size: 1.15em;
-  --math-inline-margin-inline: 0.15em;
+  --math-inline-font-size: 1.05em;
   --math-block-font-size: 1.2em;
-  --math-block-margin-block: 2em;
+  /* Keep space for tall glyphs inside scrollable tables even when the
+   * outer margin is reduced. Each row contributes half the inter-row gap. */
+  --math-block-margin-block: 1.5em;
   --math-block-line-margin-block: 0.5em;
   --math-block-label-margin-inline-end: 0.15em;
 }
@@ -15,7 +19,37 @@
 math {
   font-family: custom-math, math;
   font-size: var(--math-inline-font-size);
-  margin-inline: var(--math-inline-margin-inline);
+}
+
+/* Japanese prose often meets a single identifier without a source space.
+ * Check the language at each formula, including within multilingual prose.
+ * Use fallbacks so a margin set on an ancestor (including 0) always wins.
+ * The gap also applies at line starts and next to punctuation. */
+math:where(:not([display="block" i])) {
+  margin-inline: var(--math-inline-margin-inline, 0);
+
+  &:where(:lang(ja)) {
+    margin-inline: var(--math-inline-margin-inline, 0.125em);
+
+    /* Firefox can break a line before accounting for the trailing margin
+     * on inline MathML. Keep the same gap inside the box so the line fits
+     * without a horizontal scrollbar. Leave native math wrapping enabled. */
+    @supports (-moz-appearance: none) {
+      margin-inline: 0;
+      padding-inline: var(--math-inline-margin-inline, 0.125em);
+    }
+  }
+}
+
+/* In Chromium an identifier's right edge can touch the superscript,
+ * especially with slanted capitals. Use the script's own em and move
+ * only the upper slot, whether it holds a token or a group. Leave the
+ * subscript, upright units, numbers and operator bases alone.
+ * Recheck the display: math feature gate as other engines adopt it. */
+@supports (display: math) {
+  math :is(msup, msubsup) > mi:first-child:not([mathvariant]) ~ :last-child {
+    margin-inline-start: var(--math-superscript-gap, 0);
+  }
 }
 
 /* Fallbacks for legacy values left by mathml.mode: 'mathjax'. */
@@ -53,12 +87,31 @@ math[display="block" i] {
     overflow-x: auto;
   }
 
-  > mtable[columnalign="right left"] > mtr > mtd:first-child {
-    text-align: end;
-  }
+  /* Align the math inside each cell as well as its text. Chromium can
+   * otherwise leave short left sides at the far edge of the column. */
+  > mtable[columnalign="right left"] {
+    > mtr > mtd:first-child {
+      text-align: end;
+      justify-items: end;
+    }
 
-  > mtable[columnalign="right left"] > mtr > mtd:last-child {
-    text-align: start;
+    > mtr > mtd:nth-child(2) {
+      text-align: start;
+      justify-items: start;
+    }
+
+    /* With zero column spacing, the operator supplies its own gap. Only
+     * remove facing insets between adjacent formula cells. This skips a
+     * leading label, a row with just one cell and any nested matrix. */
+    &:is([columnspacing="0em"], [columnspacing="0"]) > :is(mtr, mlabeledtr) > mtd:not([id^="mjx-eqn"]) {
+      &:has(+ mtd) {
+        padding-inline-end: 0;
+      }
+
+      & + mtd {
+        padding-inline-start: 0;
+      }
+    }
   }
 }
 
@@ -96,22 +149,32 @@ math[display="block" i] > mtable:has(> mlabeledtr > mtd[id^="mjx-eqn"]) {
       justify-self: end;
     }
 
-    > mtd:last-child {
-      grid-column: -3;
-      justify-self: center;
-    }
-
     > mtd[id^="mjx-eqn"] {
       grid-column: -2;
       padding-inline: 1em var(--math-block-label-margin-inline-end);
       white-space: nowrap;
+
+      /* Flex skips indentation between text fragments in plain labels.
+       * Center the label within its row so its flex baseline cannot push
+       * the row past the scroll area. Keep math layout for richer labels. */
+      &:has(> mtext + mtext):not(:has(> :not(mtext))) {
+        display: flex;
+        align-self: center;
+        align-items: baseline;
+      }
     }
+  }
+
+  &:not([columnalign="right left"]) > :is(mtr, mlabeledtr) > mtd:last-child {
+    justify-self: center;
   }
 
   &[columnalign="right left"] > :is(mtr, mlabeledtr) {
     --math-columns: 1fr repeat(2, minmax(max-content, 3fr)) 1fr;
 
-    > mtd:last-child {
+    /* A row without an alignment marker has only a left side. */
+    > mtd:not([id^="mjx-eqn"]) + mtd {
+      grid-column: -3;
       justify-self: start;
     }
   }

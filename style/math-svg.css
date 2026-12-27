@@ -1,14 +1,50 @@
+/* MathJax sets the artwork size and baseline. Use the same display
+ * margin as the MathML styles. */
 :root {
-  --math-svg-inline-margin-inline: 0.15em;
-  --math-svg-block-margin-block: 2em;
+  --math-svg-block-margin-block: 1.5em;
 }
 
 mjx-container[jax="SVG"] {
   display: inline-block;
 }
 
+/* Give unspaced Japanese prose the same small gap as inline MathML.
+ * Apply it once around the entire formula, never between SVG fragments.
+ * Language follows the container. An inherited override wins in any language. */
 mjx-container[jax="SVG"]:not([display="true"]) {
-  margin-inline: var(--math-svg-inline-margin-inline);
+  margin-inline: var(--math-svg-inline-margin-inline, 0);
+
+  &:where(:lang(ja)) {
+    margin-inline: var(--math-svg-inline-margin-inline, 0.125em);
+  }
+}
+
+/* MathJax splits an inline formula into SVGs separated by a breakable
+ * space. Prose tracking and the width of that space can otherwise add
+ * a second gap, even where the SVG already contains the TeX spacing.
+ * Keep the space breakable. With a monospace face its advance is 1ch.
+ * Replace that advance with MathJax's SPACE values in eighteenth-em
+ * units. Unlisted widths use inline letter-spacing relative to 1em. */
+mjx-container[jax="SVG"]:not([display="true"]) > mjx-break {
+  font-family: monospace;
+  font-size: 1em;
+  line-height: 0;
+  white-space: normal;
+  letter-spacing: normal;
+  word-spacing: calc(1em - 1ch);
+
+  &:is([size="0"], [prebreak], [newline]) { font-size: 0; }
+  &[size="1"] { word-spacing: calc(2em / 18 - 1ch); }
+  &[size="2"] { word-spacing: calc(3em / 18 - 1ch); }
+  &[size="3"] { word-spacing: calc(4em / 18 - 1ch); }
+  &[size="4"] { word-spacing: calc(5em / 18 - 1ch); }
+  &[size="5"] { word-spacing: calc(6em / 18 - 1ch); }
+
+  /* Only explicit breaks force a new line. */
+  &[newline]::before {
+    content: "\A";
+    white-space: pre;
+  }
 }
 
 mjx-container[jax="SVG"][display="true"] {
@@ -18,6 +54,8 @@ mjx-container[jax="SVG"][display="true"] {
   overflow-x: auto;
 }
 
+/* MathJax sets the same inline min-width on the container and SVG.
+ * Keep the artwork at its natural size and scroll only the container. */
 mjx-container[jax="SVG"][display="true"][width="full"] {
   min-inline-size: 0 !important;
 }

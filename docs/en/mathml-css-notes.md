@@ -10,11 +10,19 @@ For MathML, load one of [math-newcm.css](../../style/math-newcm.css) or [math-st
 
 Use [math-svg.css](../../style/math-svg.css) for SVG. Pages with both formats can load it alongside the chosen MathML stylesheet. MathJax CHTML is outside the scope of this guide.
 
-| Check | Behavior and limitations | Samples |
+### Layout assessment
+
+With 16 px Yu Mincho for prose and either NewCM or STIX Two Math, we found **1.05em for inline MathML and 1.2em for display MathML** easy to read. In Japanese, a gap of 0.125em on each side helps short variables stand out while keeping the sentence together. Adding spaces in the source made the gap look too wide. When changing the text font, compare variables, upright units and digits with the surrounding text in [sample 07](../../examples/index.html#07).
+
+| Check | Assessment and limitations | Samples |
 | --- | --- | --- |
+| Superscripts and subscripts | The exponents in `a^b` and `a^{b}` look the same size. In NewCM, `j^2` and `k^j` are still close at the upper right. Increasing the gap across all identifiers pushes the upper script in `x_i^j` too far to the right of the lower one. Nested exponents can be hard to read in small text. | [19](../../examples/index.html#19) |
+| Primes and integrals | Single, double and triple primes were distinct. The integral limits cleared the following character. Tightening the gap after every integral risks overlap with long lower limits. | [08](../../examples/index.html#08), [20](../../examples/index.html#20), [21](../../examples/index.html#21) |
+| Fractions, radicals and matrices | Fractions cleared adjacent lines. Radical signs and matrix delimiters stretched to fit their contents. Fractions with scripts in both the numerator and denominator are easier to read in display math. | [03](../../examples/index.html#03), [22](../../examples/index.html#22) |
 | Equation numbers | In single equations and two-column `align`, labels move to a separate line below 24em. With multiple alignment pairs, numbers follow each row and some columns may differ across rows. | [01](../../examples/index.html#01), [02](../../examples/index.html#02), [18](../../examples/index.html#18) |
-| Wide equations | Wrapping varies by browser. Where scrolling is needed, check that both ends are reachable and the surrounding page stays in place. SVG numbers are part of the image. | [04](../../examples/index.html#04), [05](../../examples/index.html#05), [14](../../examples/index.html#14) |
-| Spacing in numbered equations | For excessive spacing in Firefox, compare `mathml.block.compact` on and off with 「独立式の整形用空白」. This option omits formatting newlines and indentation. | [05](../../examples/index.html#05), [17](../../examples/index.html#17) |
+| Multiline equations | Equals signs aligned even with left sides of different lengths. In narrow columns, check that scrolling the equation reveals both ends while the surrounding page stays in place. SVG numbers are part of the image. | [04](../../examples/index.html#04), [13](../../examples/index.html#13), [14](../../examples/index.html#14) |
+| Spacing in numbered equations | In Firefox, formatting whitespace can appear around absolute value bars and parentheses. Try `mathml.block.compact: true` with 「独立式の整形用空白」. The default is `false`. | [05](../../examples/index.html#05), [15](../../examples/index.html#15), [17](../../examples/index.html#17) |
+| Inline line breaks | The long sum overflowed the text column in Chrome. In Firefox, even a short expression can wrap just before a closing delimiter. When the break affects the meaning, use display math with an environment such as `aligned`. | [20](../../examples/index.html#20), [23](../../examples/index.html#23) |
 | Cancellation | The stroke in `\cancel{x}` depends on browser support for `menclose`. A missing stroke can change the meaning even when all CSS checks pass. Compare with SVG. | [12](../../examples/index.html#12) |
 
 The [browser checks](manual-rendering-checks.md) record the test environment and vendor changes. See the [MathML Core implementation references](manual-rendering-checks.md#mathml-core-implementation-references) when reviewing math fonts and superscript positioning.
@@ -23,25 +31,36 @@ On macOS and iOS Safari, recheck [double vertical lines](../../examples/index.ht
 
 ## Adjusting sizes and spacing
 
-Load your overrides after the distributed CSS. For example, to reduce the inline math size and tighten the space around display equations within an article, use the following rules.
+Inline MathML uses `1.05em` to keep digits and lower-case Latin letters close to the surrounding text. The visual match depends on both fonts. In [sample 07](../../examples/index.html#07), compare the text with the upright x and the digits in the formula. Changing the size of the whole expression also changes its scripts.
+
+In Japanese prose, write `変数$x$と` without spaces as in [sample 07](../../examples/index.html#07). Inside `<html lang="ja">` or `<p lang="ja-JP">`, inline MathML and SVG have a gap of `0.125em` on each side to help distinguish short variables from the text. With 16 px body text this is about 2.1 px per side for MathML and 2 px for SVG.
+
+The styles check `:lang(ja)` on each expression. A paragraph marked `lang="en"` within a Japanese page gets no extra space. The same applies when the language is unknown. The gap also applies at line starts and before punctuation. Spaces in the source add to it. Choose 「行内式の前後の余白」 to compare wrapping.
+
+The gap normally uses `margin-inline`. In Firefox, the trailing margin alone can extend beyond the end of a line. Under `@supports (-moz-appearance: none)`, Japanese inline MathML uses `padding-inline` instead, so a background color also covers the gap. For SVG, only the outer container gets the margin, even if the formula spans multiple images.
+
+If the source already includes spaces, you can adjust the spacing on an ancestor. This example removes the extra space throughout the article, regardless of language.
 
 ```css
 article {
-  --math-inline-font-size: 1.1em;
-  --math-block-margin-block: 1.5em;
+  --math-inline-margin-inline: 0;
+  --math-svg-inline-margin-inline: 0;
 }
 ```
 
 | Setting | Custom property | Default |
 | --- | --- | --- |
-| Inline font size | `--math-inline-font-size` | `1.15em` |
-| Space before and after inline math | `--math-inline-margin-inline` | `0.15em` |
+| Inline font size | `--math-inline-font-size` | `1.05em` |
+| Space before and after inline MathML | `--math-inline-margin-inline` | `0.125em` in Japanese, otherwise `0` |
+| Extra space before a superscript on an identifier (with `display: math` support) | `--math-superscript-gap` | `0.18em` for NewCM, `0.1em` for STIX Two Math |
 | Display font size | `--math-block-font-size` | `1.2em` |
-| Space above and below display math | `--math-block-margin-block` | `2em` |
+| Space above and below display math | `--math-block-margin-block` | `1.5em` |
 | Block padding in each outer table cell | `--math-block-line-margin-block` | `0.5em` |
 | Space after an equation number | `--math-block-label-margin-inline-end` | `0.15em` |
-| Space before and after inline SVG | `--math-svg-inline-margin-inline` | `0.15em` |
-| Space above and below display SVG | `--math-svg-block-margin-block` | `2em` |
+| Space before and after inline SVG | `--math-svg-inline-margin-inline` | `0.125em` in Japanese, otherwise `0` |
+| Space above and below display SVG | `--math-svg-block-margin-block` | `1.5em` |
+
+To restore the 0.4.0 spacing, set the inline MathML size to `1.15em`, both inline margins to `0.15em` and both display margins to `2em`. The inline margin uses the size of the formula itself. Adjust spacing *inside* a formula in the source. For instance, `12\,\text{m/s}` keeps the unit together, while `12\,\mathrm{m}/\mathrm{s}` gives the browser a division operator to space.
 
 For single equations and two-column `align`, the label moves below the formula when the outer `mtable` is **narrower than 24em**. The query uses the [container’s computed font size (CSS Conditional Rules, section 6.1)](https://www.w3.org/TR/css-conditional-5/). With 16 px body text and a display size of 1.2em, the threshold is 460.8 px. Check labels in narrow columns whenever you change the display font size.
 
@@ -264,13 +283,29 @@ For legacy attributes remaining in modes such as `mathml.mode: 'mathjax'`, the s
 
 The browser and math font determine script sizes and integral spacing. The previous `--math-letter-spacing` adjustment, browser-specific scaling and negative margins after integrals have been removed. Use `mathml.layoutClass` to target local adjustments in your own CSS.
 
+In `a^b` the exponent is an `mi` directly inside `msup`. In `a^{b}` an `mrow` wraps the same `mi`. Styling only the direct child makes equivalent input produce different script sizes. The clearance in `x_i^2` and the size of the second exponent in `x^{i^2}` can vary with the font and browser. Check the glyphs alongside the computed sizes in [sample 19](../../examples/index.html#19).
+
+In Chrome, a slanted identifier can touch its superscript. Under `@supports (display: math)` the stylesheet gives the upper slot of an `msup` or `msubsup` a leading margin relative to the script's font size. This applies only to an `mi` base without a `mathvariant`. It leaves subscripts, number and operator bases, and explicitly upright units alone.
+
+The chosen stylesheet determines the default gap, including when a fallback font is used. The feature query cannot detect collisions. When switching fonts or testing a new engine, use 「上付きの前余白」 in [sample 19](../../examples/index.html#19) to compare the two layouts. Set `--math-superscript-gap: 0` on the article to turn the adjustment off.
+
+Count the primes and check the vertical bars in [sample 20](../../examples/index.html#20). In [sample 21](../../examples/index.html#21), look at the space after the integral, including its limits. Pulling the next character toward the integral can put a letter or parenthesis on top of a limit. For small scripts inside fractions, compare inline `\frac` and `\dfrac` in [sample 22](../../examples/index.html#22) and consider display math. Fixed-height lines can clip tall expressions.
+
 In Chrome, enabling horizontal scrolling can also trigger a small vertical scrollbar when glyph bounds extend beyond the math box. For display equations without a direct `mtable` child, 0.5em of the default space on each side of the block axis moves into padding. Setting `--math-block-margin-block` to zero still leaves 0.5em of padding above and below these equations. Equations with a direct `mtable` child use padding on the outer table cells instead.
+
+### Aligning two columns and placing labels
+
+For an outer `mtable[columnalign="right left"]`, the left expression ends at the column boundary and the right one starts there. A browser may align math inside a cell independently of `text-align`, so the rules also set `justify-items`. Compare the short and long left sides in [sample 14](../../examples/index.html#14). Even perfectly aligned equals signs can hide an excessive gap.
+
+When MathJax also emits `columnspacing="0em"` or `"0"`, the two facing cell paddings can add a second gap to the operator spacing. The CSS clears those insets only between two formula cells. A leading label, a single cell, nonzero column spacing and nested matrices keep their own spacing. This applies to the generated structure regardless of the original TeX environment.
 
 In Firefox 162, a long unnumbered `align` could widen the page even with `overflow-x: auto` on `math`. The stylesheet gives the table its own scroll box with `display: block` and `overflow-x: auto` when an `mtable[columnalign="right left"]` is the sole child of display math and has no direct `mlabeledtr` child. This leaves nested matrices and numbered equations alone.
 
 In [sample 14](../../examples/index.html#14) with NewCM at 240 px, horizontal page overflow dropped from 86 px to 0 px. The equation scrolls as a unit, keeping the equals signs aligned. See the [browser results and verification steps](manual-rendering-checks.md).
 
 An outer `mlabeledtr` places the equation number in its first cell. The stylesheet reserves a separate track for it. For a single equation or two-column `align`, the number moves below the formula when the available width is less than 24em. With additional alignment pairs, cells stay in source order with the number at the end. Columns may differ across those rows.
+
+If a label consists entirely of adjacent `mtext` elements, a flex container keeps formatting indentation between them from showing up as extra spaces. The text inside each element stays intact. Labels containing math retain math layout. If indentation still affects spacing in the equation itself, compare `mathml.block.compact` on and off.
 
 References:
 
@@ -480,6 +515,10 @@ That means `style/math-svg.css` only needs simple container layout rules such as
 - horizontal scrolling for wide formulas. When MathJax gives both the wrapper and SVG a minimum width, only the wrapper shrinks to the column.
 
 With `svg.inline.linebreak` enabled, one `mjx-container` can hold several SVGs. The stylesheet makes the inline wrapper an `inline-block`. For display math, `svg.block.linebreak` controls automatic wrapping at conversion time and defaults to `false`. Changing the column width in CSS leaves the computed rows intact.
+
+An `mjx-break` containing a space separates adjacent inline SVGs. Prose letter and word spacing can widen the gap before an operator or unit. For this separator alone, `math-svg.css` uses a monospace font and subtracts the space's `1ch` advance to apply the width indicated by MathJax's `size`. A separator with `size="0"` adds nothing to spacing already drawn inside an SVG, such as `\,`. The `newline` attribute marks a forced break. Preserve the separators and their spaces when minifying HTML.
+
+In the last expression of [sample 23](../../examples/index.html#23), check that `a=b` and `c=d` appear on separate lines. Browsers that ignore `mspace[linebreak="newline"]` in MathML join the two expressions. If the distinction matters, use rows in a display environment such as `aligned` or use SVG with the distributed stylesheet.
 
 ## Verifying CSS in a browser
 

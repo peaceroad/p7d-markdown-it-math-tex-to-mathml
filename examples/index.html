@@ -52,6 +52,8 @@
             <option value="css">CSS の有無</option>
             <option value="font">フォント</option>
             <option value="output">MathML と SVG</option>
+            <option value="spacing">行内式の前後の余白</option>
+            <option value="superscript">上付きの前余白</option>
             <option value="mode">MathML のモード</option>
             <option value="compact">独立式の整形用空白</option>
             <option value="classes">クラスの有無</option>
@@ -72,7 +74,7 @@
         </div>
         <div class="width">
           <label for="width">本文幅の上限 <span id="value">680 px</span></label>
-          <input type="range" id="width" min="240" max="680" step="10" value="680">
+          <input type="range" id="width" min="240" max="680" step="1" value="680">
         </div>
         <div class="options">
           <label for="stack"><input type="checkbox" id="stack"> 縦に並べる</label>
@@ -120,7 +122,8 @@
         <p id="message" role="status"></p>
         <details class="help">
           <summary>判定の読み方</summary>
-          <p>✓ は期待値と一致した項目です。値だけの項目は参考情報です。差のある行は B の背景色が変わります。測定対象は最初の行内式、最初の独立式、最初の式番号です。横幅は最も長い式も調べます。幅が足りないときは縦に並べてください。</p>
+          <p>✓ は期待値と一致した項目です。値だけの項目は参考情報です。最初の行内式と独立式のスタイル、各式番号の配置、複数行の式の列揃えを調べます。横幅は最も長い式も調べます。幅が足りないときは縦に並べてください。</p>
+          <p>「直前の文字からの空き」は、同じ行にある直前の文字のボックスから行内式の内容領域までの距離です。原稿の空白や式のパディングを含みます。字形自体の左右の余白は含みません。</p>
           <p>フォントは読み込みの成否を示します。各文字に使われたフォントや、字形の正しさまでは判定しません。見た目は上の見本で確認してください。</p>
         </details>
       </section>

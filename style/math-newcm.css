@@ -1,3 +1,4 @@
+/* NewCM-specific MathML font source. Override src if you self-host the font. */
 @font-face {
   font-family: custom-math;
   src: local('NewCMMath-Regular'), local('NewComputerModernMath-Regular');
@@ -5,6 +6,37 @@
   font-weight: 400;
 }
 
+/* Slanted capitals in NewCM need more clearance than in STIX Two Math.
+ * The shared rule measures this gap in the superscript's own em. */
+:root {
+  --math-superscript-gap: 0.18em;
+}
+
+/*
+ * Shared Core-aligned author baseline for native MathML.
+ *
+ * This file keeps the reset/guard layer only. Project presentation/layout
+ * tuning lives in `math-mathml-presentation.css`.
+ *
+ * References:
+ *   - https://www.w3.org/TR/mathml-core/#the-top-level-math-element
+ *   - https://www.w3.org/TR/mathml-core/#user-agent-stylesheet
+ */
+
+/*
+ * Core-like resets plus a few subtree guards.
+ *
+ * `hanging-punctuation: none` is kept here because prose-level hanging
+ * punctuation caused opening parentheses to overlap preceding MathML tokens on
+ * iOS/WebKit.
+ * Reference:
+ *   - https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/hanging-punctuation
+ *
+ * `text-autospace` and `hyphens` are also guarded at subtree level so broad
+ * prose selectors do not leak CJK autospace or hyphenation behavior into math.
+ * Reference:
+ *   - https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/text-autospace
+ */
 math,
 math * {
   hanging-punctuation: none;
@@ -18,6 +50,7 @@ math * {
   hyphens: manual;
 }
 
+/* Keep explicit upright identifiers upright, including single-letter units. */
 math mi {
   text-transform: math-auto;
 }
@@ -26,6 +59,15 @@ math mi[mathvariant="normal" i] {
   text-transform: none;
 }
 
+/*
+ * Core-aligned <math> defaults.
+ *
+ * `dir` is a presentational hint for CSS `direction`, so only mirror the Core
+ * `ltr` default when `dir` is absent.
+ * Reference:
+ *   - https://www.w3.org/TR/mathml-core/#the-top-level-math-element
+ *   - https://w3c.github.io/mathml-core/#common-mathml-and-html-attributes
+ */
 math {
   math-style: compact;
   text-indent: 0;
@@ -53,11 +95,20 @@ math[display="inline" i] {
   math-style: compact;
 }
 
+/*
+ * Presentation defaults for the two standalone MathML stylesheets.
+ * Let the math font and math-depth size scripts, delimiters and operators.
+ * An exponent can be a token or a row containing the same token. Scaling
+ * only direct children of msup makes those equivalent inputs disagree.
+ * Keep mathml.layoutClass as hooks for local adjustments. In particular,
+ * pulling an integrand toward the integral can cover either limit.
+ */
 :root {
-  --math-inline-font-size: 1.15em;
-  --math-inline-margin-inline: 0.15em;
+  --math-inline-font-size: 1.05em;
   --math-block-font-size: 1.2em;
-  --math-block-margin-block: 2em;
+  /* Keep space for tall glyphs inside scrollable tables even when the
+   * outer margin is reduced. Each row contributes half the inter-row gap. */
+  --math-block-margin-block: 1.5em;
   --math-block-line-margin-block: 0.5em;
   --math-block-label-margin-inline-end: 0.15em;
 }
@@ -65,9 +116,40 @@ math[display="inline" i] {
 math {
   font-family: custom-math, math;
   font-size: var(--math-inline-font-size);
-  margin-inline: var(--math-inline-margin-inline);
 }
 
+/* Japanese prose often meets a single identifier without a source space.
+ * Check the language at each formula, including within multilingual prose.
+ * Use fallbacks so a margin set on an ancestor (including 0) always wins.
+ * The gap also applies at line starts and next to punctuation. */
+math:where(:not([display="block" i])) {
+  margin-inline: var(--math-inline-margin-inline, 0);
+
+  &:where(:lang(ja)) {
+    margin-inline: var(--math-inline-margin-inline, 0.125em);
+
+    /* Firefox can break a line before accounting for the trailing margin
+     * on inline MathML. Keep the same gap inside the box so the line fits
+     * without a horizontal scrollbar. Leave native math wrapping enabled. */
+    @supports (-moz-appearance: none) {
+      margin-inline: 0;
+      padding-inline: var(--math-inline-margin-inline, 0.125em);
+    }
+  }
+}
+
+/* In Chromium an identifier's right edge can touch the superscript,
+ * especially with slanted capitals. Use the script's own em and move
+ * only the upper slot, whether it holds a token or a group. Leave the
+ * subscript, upright units, numbers and operator bases alone.
+ * Recheck the display: math feature gate as other engines adopt it. */
+@supports (display: math) {
+  math :is(msup, msubsup) > mi:first-child:not([mathvariant]) ~ :last-child {
+    margin-inline-start: var(--math-superscript-gap, 0);
+  }
+}
+
+/* Fallbacks for legacy values left by mathml.mode: 'mathjax'. */
 math [mathvariant="bold" i] {
   font-weight: bold;
   text-transform: none;
@@ -83,6 +165,9 @@ math[display="block" i] {
   font-size: var(--math-block-font-size);
   overflow-x: auto;
 
+  /* Inline glyph bounds can extend past the math box and trigger a
+   * vertical scrollbar in Chromium. Reserve space inside the scroll area
+   * from the existing outer spacing. Table cells already have padding. */
   &:not(:has(> mtable)) {
     padding-block: 0.5em;
     margin-block: max(0px, calc(var(--math-block-margin-block) - 0.5em));
@@ -92,20 +177,43 @@ math[display="block" i] {
     padding-block: var(--math-block-line-margin-block);
   }
 
+  /* In Firefox a wide, unnumbered align can overflow the page despite
+   * overflow-x on math. Limit scrolling to the outer alignment table. */
   > mtable[columnalign="right left"]:only-child:not(:has(> mlabeledtr)) {
     display: block;
     overflow-x: auto;
   }
 
-  > mtable[columnalign="right left"] > mtr > mtd:first-child {
-    text-align: end;
-  }
+  /* Align the math inside each cell as well as its text. Chromium can
+   * otherwise leave short left sides at the far edge of the column. */
+  > mtable[columnalign="right left"] {
+    > mtr > mtd:first-child {
+      text-align: end;
+      justify-items: end;
+    }
 
-  > mtable[columnalign="right left"] > mtr > mtd:last-child {
-    text-align: start;
+    > mtr > mtd:nth-child(2) {
+      text-align: start;
+      justify-items: start;
+    }
+
+    /* With zero column spacing, the operator supplies its own gap. Only
+     * remove facing insets between adjacent formula cells. This skips a
+     * leading label, a row with just one cell and any nested matrix. */
+    &:is([columnspacing="0em"], [columnspacing="0"]) > :is(mtr, mlabeledtr) > mtd:not([id^="mjx-eqn"]) {
+      &:has(+ mtd) {
+        padding-inline-end: 0;
+      }
+
+      & + mtd {
+        padding-inline-start: 0;
+      }
+    }
   }
 }
 
+/* An outer MathJax label is the first cell. Keep it in flow, leaving
+ * nested tables (e.g. a matrix inside a numbered equation) alone. */
 math[display="block" i] > mtable:has(> mlabeledtr > mtd[id^="mjx-eqn"]) {
   --math-columns: 1fr max-content 1fr;
   display: grid;
@@ -125,6 +233,8 @@ math[display="block" i] > mtable:has(> mlabeledtr > mtd[id^="mjx-eqn"]) {
     align-items: baseline;
     inline-size: 100%;
 
+    /* WebKit lays out the outer mtable as a MathML table, so it can't
+     * supply grid tracks to its children. Use symmetric row tracks there. */
     @supports (display: math) or (-moz-appearance: none) {
       grid-template-columns: subgrid;
     }
@@ -136,26 +246,37 @@ math[display="block" i] > mtable:has(> mlabeledtr > mtd[id^="mjx-eqn"]) {
       justify-self: end;
     }
 
-    > mtd:last-child {
-      grid-column: -3;
-      justify-self: center;
-    }
-
     > mtd[id^="mjx-eqn"] {
       grid-column: -2;
       padding-inline: 1em var(--math-block-label-margin-inline-end);
       white-space: nowrap;
+
+      /* Flex skips indentation between text fragments in plain labels.
+       * Center the label within its row so its flex baseline cannot push
+       * the row past the scroll area. Keep math layout for richer labels. */
+      &:has(> mtext + mtext):not(:has(> :not(mtext))) {
+        display: flex;
+        align-self: center;
+        align-items: baseline;
+      }
     }
+  }
+
+  &:not([columnalign="right left"]) > :is(mtr, mlabeledtr) > mtd:last-child {
+    justify-self: center;
   }
 
   &[columnalign="right left"] > :is(mtr, mlabeledtr) {
     --math-columns: 1fr repeat(2, minmax(max-content, 3fr)) 1fr;
 
-    > mtd:last-child {
+    /* A row without an alignment marker has only a left side. */
+    > mtd:not([id^="mjx-eqn"]) + mtd {
+      grid-column: -3;
       justify-self: start;
     }
   }
 
+  /* Keep additional alignment pairs in source order. */
   &:has(> mlabeledtr > mtd:nth-child(4), > mtr > mtd:nth-child(3)) {
     display: block;
 

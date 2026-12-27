@@ -1,15 +1,16 @@
 /* Screen chrome only. Each sample has its own document and stylesheet. */
 :root {
-  --ink: #172f35;
-  --muted: #526369;
-  --accent: #006654;
-  --line: #d5ded9;
-  --tint: #e2f1eb;
+  --ink: #101a1f;
+  --muted: #36474d;
+  --accent: #005444;
+  --line: #bdcbc5;
+  --tint: #d6ece2;
+  --warning: #853510;
   --mono: "Cascadia Mono", Consolas, monospace;
   --serif: "Yu Mincho", "Hiragino Mincho ProN", serif;
   font: 100%/1.65 system-ui, sans-serif;
   color: var(--ink);
-  background: #f7f8f5;
+  background: #f3f5f3;
   accent-color: var(--accent);
 }
 
@@ -24,7 +25,7 @@ button, select, input { color: inherit; font: inherit; min-inline-size: 0; }
 button, select {
   padding: .36rem .65rem;
   background: white;
-  border: 1px solid #9eaea8;
+  border: 1px solid #73847d;
   border-radius: .35rem;
   min-block-size: 2.35rem;
 }
@@ -65,7 +66,9 @@ button:disabled { opacity: .45; cursor: default; }
 nav {
   position: sticky;
   inset-block-start: 1rem;
-  max-block-size: calc(100vh - 2rem);
+  /* Leave room for the masthead and workspace inset on initial load,
+   * including when the URL points to the last entry in the list. */
+  max-block-size: max(10rem, calc(100vh - 8rem));
   overflow: auto;
   scrollbar-width: thin;
 }
@@ -124,7 +127,7 @@ input[type=checkbox] { margin: 0; inline-size: 1rem; block-size: 1rem; }
 #panes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-block: 1.25rem 1.7rem; }
 #panes.stack { grid-template-columns: minmax(0, 1fr); }
 .pane {
-  --key: #586872;
+  --key: #394953;
   min-inline-size: 0;
   border: 1px solid var(--line);
   border-block-start: 3px solid var(--key);
@@ -153,15 +156,15 @@ iframe, .ruler { display: block; inline-size: 100%; max-inline-size: var(--measu
   block-size: .55rem;
   margin-block-end: 1rem;
   border-block-start: 1px solid var(--line);
-  border-inline-end: 1px solid #b6c6c0;
-  background: repeating-linear-gradient(to right, #b6c6c0 0 1px, transparent 1px 50px),
-              repeating-linear-gradient(to right, #d5ded9 0 1px, transparent 1px 10px) 0 0 / 100% 45% no-repeat;
+  border-inline-end: 1px solid #80958d;
+  background: repeating-linear-gradient(to right, #80958d 0 1px, transparent 1px 50px),
+              repeating-linear-gradient(to right, var(--line) 0 1px, transparent 1px 10px) 0 0 / 100% 45% no-repeat;
 }
 .pane footer { color: var(--muted); font-size: .83rem; border-block-start: 1px solid var(--line); overflow-wrap: anywhere; }
 .status { font-weight: 600; }
 .status a { color: inherit; }
 [data-state="ok"] { color: var(--accent); }
-[data-state="warn"] { color: #99451b; }
+[data-state="warn"] { color: var(--warning); }
 
 .table-wrap {
   overflow: auto;
@@ -179,9 +182,9 @@ tbody th { position: sticky; inset-inline-start: 0; background: white; font-weig
 th small { display: inline-block; font: .78rem var(--mono); color: var(--muted); margin-inline-start: .6rem; }
 td { font: .9rem/1.55 var(--mono); inline-size: 32%; overflow-wrap: anywhere; }
 td:last-child { color: var(--accent); }
-tr.changed td:last-child { background: #edf7f2; font-weight: 600; }
+tr.changed td:last-child { background: var(--tint); font-weight: 600; }
 .tick { color: var(--accent); margin-inline-start: .6rem; }
-td small { display: block; color: #99451b; font-family: system-ui, sans-serif; }
+td small { display: block; color: var(--warning); font-family: system-ui, sans-serif; }
 details { padding-block: .85rem; border-block-start: 1px solid var(--line); }
 summary { cursor: pointer; font-weight: 600; }
 summary::marker { color: var(--accent); }

@@ -4,7 +4,7 @@ import MarkdownIt from 'markdown-it'
 import math from '../index.js'
 
 const root = new URL('../examples/', import.meta.url)
-const sourceFiles = ['layout.md', 'type.md', 'equations.md']
+const sourceFiles = ['layout.md', 'type.md', 'equations.md', 'scripts.md']
 const renderers = {
   mathml: new MarkdownIt().use(math),
   mathjax: new MarkdownIt().use(math, { mathml: { mode: 'mathjax' } }),
