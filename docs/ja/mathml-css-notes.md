@@ -1,17 +1,51 @@
 # MathML CSS ノート
 
-この文書は、このプロジェクトで native MathML を扱う中で分かった CSS 上の知見をまとめたものです。
+ブラウザーが `<math>` を組版するページで、配布 CSS を選び、本文のデザインに合わせて調整するためのノートです。[English](../en/mathml-css-notes.md)
 
-README は実用上の短い説明に留め、この文書では「なぜその CSS baseline が必要なのか」「どこまでが MathML Core 由来で、どこからが実運用上の補強なのか」を詳しく書きます。
+## 配布 CSS の評価と懸案
 
-## 対象範囲
+**和文中の数式や式番号を含むページでは、配布 CSS の使用を勧めます。** 本文の字間や句読点のぶら下げが数式に及ぶのを抑え、式番号の領域を確保します。文字の形や上付き文字の大きさは、主にブラウザーと数式フォントが決めます。
 
-この文書が対象にしているのは、ブラウザが raw の `<math>` をそのまま描画する native MathML です。
+MathML には [math-newcm.css](../../style/math-newcm.css) と [math-stix2.css](../../style/math-stix2.css) のどちらか一方を読み込みます。両方とも同じ `custom-math` という名前でフォントを定義します。フォント本体は同梱していません。ローカルのフォントを利用できない場合はブラウザーの数式用フォントに切り替わります。[フォントの選び方と自前配信](mathjax-font-notes.md)も参照してください。
 
-- MathJax の CHTML 出力の話ではありません
-- SVG 出力については、MathML と何が違うかを説明する範囲でだけ触れます
+SVG を使うページには [math-svg.css](../../style/math-svg.css) を読み込みます。MathML と SVG が混在するページでは MathML 用の 1 枚と併用できます。MathJax の CHTML 出力は対象外です。
 
-## MathML Core がすでに言っていること
+| 確認したいこと | 配布 CSS の動作と残る制約 | 見本 |
+| --- | --- | --- |
+| 式番号 | 単独の式と 2 列の `align` では、幅が 24em 未満になると番号を下段に移します。揃え位置が複数組ある場合は番号を各行の末尾に置くため、行をまたいで全列が揃うとは限りません。 | [01](../../examples/index.html#01)・[02](../../examples/index.html#02)・[18](../../examples/index.html#18) |
+| 長い式 | 折り返し方はブラウザーによって異なります。スクロールが必要なときは、式の両端まで読めることと本文全体が動かないことを確認します。SVG は番号も画像の一部です。 | [04](../../examples/index.html#04)・[05](../../examples/index.html#05)・[14](../../examples/index.html#14) |
+| 番号付きの式の字間 | Firefox で文字の間が広い場合は「独立式の整形用空白」で `mathml.block.compact` の効果を比較します。この設定で省くのは出力時の改行と字下げです。 | [05](../../examples/index.html#05)・[17](../../examples/index.html#17) |
+| 取り消し線 | `\cancel{x}` の斜線はブラウザーの `menclose` 対応に依存します。CSS の判定がすべて通っても斜線が見えない場合があるので、式の意味に関わる場合は SVG と見比べます。 | [12](../../examples/index.html#12) |
+
+[ブラウザー別の実測結果と確認手順](manual-rendering-checks.md)に、検証環境とブラウザー各社の変更点を記録しています。数式フォントや上付き文字の調整を見直すときは、[MathML Core の実装に関する参考資料](manual-rendering-checks.md#mathml-core-の実装に関する参考資料)も参照してください。
+
+macOS と iOS の Safari では、[二重縦線](../../examples/index.html#03)、[関数名の直後の括弧](../../examples/index.html#09)、[長い複数行の式](../../examples/index.html#14) が再確認の対象です。
+
+## 本文に合わせた調整
+
+サイズや余白は、配布 CSS を読み込んだ後に、記事の要素などでカスタムプロパティを上書きできます。たとえば、行内式を少し小さくし、独立式の上下を詰めるには次のようにします。
+
+```css
+article {
+  --math-inline-font-size: 1.1em;
+  --math-block-margin-block: 1.5em;
+}
+```
+
+| 調整箇所 | カスタムプロパティ | 既定値 |
+| --- | --- | --- |
+| 行内式の文字サイズ | `--math-inline-font-size` | `1.15em` |
+| 行内式の前後の余白 | `--math-inline-margin-inline` | `0.15em` |
+| 独立式の文字サイズ | `--math-block-font-size` | `1.2em` |
+| 独立式の上下の余白 | `--math-block-margin-block` | `2em` |
+| 外側の数式表の各セルの上下の余白 | `--math-block-line-margin-block` | `0.5em` |
+| 式番号の後ろの余白 | `--math-block-label-margin-inline-end` | `0.15em` |
+| SVG の行内式の前後の余白 | `--math-svg-inline-margin-inline` | `0.15em` |
+| SVG の独立式の上下の余白 | `--math-svg-block-margin-block` | `2em` |
+
+単独の式と 2 列の `align` では、外側の `mtable` の幅が **24em 未満**になると式番号が下段に移ります。`em` の基準はコンテナー自身の文字サイズです。[CSS Conditional Rules 6.1 節](https://www.w3.org/TR/css-conditional-5/) でこの規則を確認できます。本文が 16 px、独立式が 1.2 倍の場合は 460.8 px が境目です。独立式の文字サイズを変えたときは、狭い段組みでも番号の位置を確認してください。
+
+## MathML Core の既定のスタイル
 
 MathML Core は、トップレベルの `<math>` 要素に対して user-agent stylesheet の既定値を定義しています。そこでは、周囲の本文から漏れてくると困る text 系プロパティが reset されます。
 
@@ -129,8 +163,8 @@ math * {
 次の reset は、MathML Core の UA stylesheet とかなり近いものです。
 
 ```css
-math:not([dir]) {
-  direction: ltr;
+math {
+  math-style: compact;
   text-indent: 0;
   line-height: normal;
   font-family: math;
@@ -139,16 +173,13 @@ math:not([dir]) {
   font-weight: normal;
 }
 
+math:not([dir]),
 math[dir="ltr" i] {
   direction: ltr;
 }
 
 math[dir="rtl" i] {
   direction: rtl;
-}
-
-math {
-  math-style: compact;
 }
 
 math[display="block" i] {
@@ -170,9 +201,9 @@ math * {
 shared presentation layer を重ねて、`font-family: custom-math, math;` や少し強めの
 font-size / margin、共有の layout/workaround を与えています。
 
-### 追加ガード
+### 本文からの継承と識別子の斜体
 
-次は MathML Core にそのまま列挙されているわけではありませんが、実際のページでは有効な防御です。
+本文用の指定を数式内で解除した後、`mi` では MathML Core の自動斜体を復元します。
 
 ```css
 math,
@@ -189,6 +220,10 @@ math * {
 math mi {
   text-transform: math-auto;
 }
+
+math mi[mathvariant="normal" i] {
+  text-transform: none;
+}
 ```
 
 それぞれの意図:
@@ -196,9 +231,11 @@ math mi {
 - `hanging-punctuation: none`
   本文側の hanging punctuation を数式へ持ち込まない
 - `text-transform: none`
-  数式 subtree の大部分に uppercase や small-caps が漏れるのを防ぐ
+  本文に指定した大文字・小文字への変換を数式内で解除します。スモールキャップの指定が残る場合は [`font-variant-caps`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/font-variant-caps) も確認します。
 - `math mi { text-transform: math-auto; }`
-  広い reset をかけたあとに、identifier に対する MathML Core の挙動を戻す
+  対応する 1 文字の識別子を数式用の斜体にします。複数文字の関数名には作用しません。[MathML Core 4.2 節](https://www.w3.org/TR/mathml-core/)
+- `math mi[mathvariant="normal" i] { text-transform: none; }`
+  `\mathrm{x}` のように立体を指定した識別子では自動斜体を解除します。[見本 07](../../examples/index.html#07) の 2 種類の `x` を比較してください。
 - `font-kerning: auto`
   font 既定の kerning 挙動へ戻す
 - `font-feature-settings: normal`
@@ -225,8 +262,19 @@ layout/workaround をまとめたものです。たとえば:
 - `font-family: custom-math, math`
 - inline/block の font-size と margin
 - `\tag{}` 用の layout
-- `mathml.layoutClass` 用の CSS hook
-- WebKit 向けの heuristic な spacing 調整
+- 本文幅を超えるブロック数式の横スクロール
+
+`mathml.mode: 'mathjax'` などで残った `mathvariant="bold"` には太字と `text-transform: none`、`mathvariant="bold-italic"` には太字と斜体を指定します。二重線や花文字のような書体は、この CSS だけでは再現できません。[書体の変換例](mathml-core-interop-notes.md#書体の変換例)で両モードの出力を確認できます。
+
+上付き文字の大きさと積分の前後の間隔はブラウザーと数式フォントに任せます。以前の `--math-letter-spacing`、ブラウザー別の倍率調整、積分後の負の余白を廃止しました。個別の調整が必要なら、`mathml.layoutClass` が出力するクラスにサイト側でスタイルを指定してください。
+
+Chrome では、独立式に横スクロールを設定すると文字の上下が数式のボックスからはみ出し、縦スクロールも発生することがあります。直下に `mtable` がない式では上下の余白のうち 0.5em ずつを内側に確保します。この場合は `--math-block-margin-block` を 0 にしても、上下のパディングが 0.5em ずつ残ります。直下に `mtable` がある式では外側の表のセルに余白を取ります。
+
+Firefox 162 では、番号のない長い `align` が `math` の `overflow-x: auto` だけでは収まらず、本文全体が横にスクロールしました。そこで、独立式の唯一の子が `mtable[columnalign="right left"]` で、直下に `mlabeledtr` がない場合に限り、表に `display: block` と `overflow-x: auto` を指定しています。入れ子の行列や番号付きの式には、この指定は及びません。
+
+[見本 14](../../examples/index.html#14) の NewCM では、本文幅 240 px で本文のはみ出しが 86 px から 0 px に減りました。等号を揃えたまま式の中を横にスクロールできます。[ブラウザー別の実測結果と再確認の手順](manual-rendering-checks.md)も参照してください。
+
+外側の `mlabeledtr` の先頭にある式番号には、式と別の領域を確保します。単独の式と 2 列の `align` では、式の表示領域が 24em 未満になると番号を次の行に移します。複数の揃え位置を持つ式では各行のセルを原稿順に並べ、番号は行末に置きます。行間での全列の位置合わせは保証しません。
 
 参照:
 
@@ -255,6 +303,10 @@ math * {
 
 math mi {
   text-transform: math-auto;
+}
+
+math mi[mathvariant="normal" i] {
+  text-transform: none;
 }
 
 math {
@@ -290,8 +342,8 @@ MathML Core は「すべてを reset しろ」とは言っておらず、数式�
 
 - `color`
   数式は、特に明示しなければ周囲の本文色を継承してよいです。MathML Core でも、親の `color` を継承する例が示されています。
-- `display`, `math-style`, `math-depth`, `math-shift`
-  これらは MathML/CSS の math layout model に属するので、browser の MathML 実装と markup に任せるほうが自然です。
+- `display`、`math-style`、`math-depth`、`math-shift`
+  配布 CSS は `math` の `math-style` を行内式と独立式で切り替え、特定の表やセルの `display` を調整します。数式全体への一括指定は避け、`math-depth` と `math-shift` はブラウザーに任せています。
 - `direction`
   `dir="rtl"` を持つ数式まで潰すような blanket reset は避けるべきです。Core の既定値を mirror するなら、`dir` が無いときだけに留めるのがよいです。
 
@@ -327,9 +379,9 @@ MathML Core は「すべてを reset しろ」とは言っておらず、数式�
 
 このプロジェクトでの具体例が `text-transform` です。
 
-- まず broad に `text-transform: none` を入れて、本文側の uppercase / small-caps ルールを遮断する
-- ただし MathML Core では `<mi>` に `text-transform: math-auto` が期待される
-- そのため baseline では `math mi` に対して明示的に `math-auto` を戻す
+- まず `text-transform: none` で本文から継承した大文字・小文字への変換を解除する
+- MathML Core に合わせて `mi` に `math-auto` を指定する
+- `mathvariant="normal"` を指定した識別子には `text-transform: none` を適用する
 
 ## `math, math *` まで reset する理由
 
@@ -352,42 +404,25 @@ article * {
 
 の両方を対象にしています。これは防御的ですが、意図的です。
 
-## MathML の CSS hook 設計について
+## `mathml.layoutClass` で個別に調整する
 
-このプロジェクトでは、`mathml.layoutClass` によって optional な CSS hook も使っています。
+既定では調整用のクラスを出力しません。`mathml: { layoutClass: true }` で、TeX の展開後に次の構造がある場合だけ既存の要素にクラスを追加します。両方の MathML モードで使えます。
 
-ここでの基本方針は明確です。
+- `math-layout-prime` は `′`、`″`、`‴`、`⁗` のいずれか 1 文字の `<mo>` に付きます。
+- `math-layout-msup-bar` は `|x|^2` のように、底が縦棒 `|` の `<mo>`、上付きが `<mn>` の `<msup>` に付きます。`|x|^n` は対象外です。
+- `math-layout-integral` は `\int_0^1` のように、底が `∫` の `<mo>` である `<msubsup>` に付きます。下限だけの積分や `<munderover>` は対象外です。
 
-- 既存の MathML 要素に `class` を付ける
-- style target を作るためだけに MathML の構造は変えない
+単一の文字列はプライム用です。カンマ区切りで位置を指定する場合、`',bar,integral'` ならプライムを省いて後の 2 種類だけにクラスを付けます。オブジェクトのキーは `prime`、`msupBar`、`integral` です。各値を `true` にするとその項目に既定名を使います。
 
-これが安全な理由:
+配布 CSS はこれらのクラスにスタイルを指定しません。[見本 08](../../examples/index.html#08) の「クラスの有無」で B に付く黄色は見本専用です。クラスは既存の MathML 要素に追加するため、ラッパー要素や `data-mjx-*` は不要です。
 
-- `class` は MathML でも通常の global attribute
-- MathJax private metadata に依存せず CSS から素直に狙える
-- MathML の意味論そのものは変わらない
+## 式番号が消えたり左に寄ったりしたとき
 
-このプロジェクトでの例:
+配布 CSS は、独立式の外側の `mtable` にある `mlabeledtr` の先頭セルを `mtd[id^="mjx-eqn"]` で識別します。[見本 01](../../examples/index.html#01) で `\tag{1}` の出力と、実際のページに組み込まれた後の DOM を比べてください。
 
-- prime は既存の `<mo>` に class を付ける
-- `|^2` 系は既存の `<msup>` に class を付ける
-- 上下限付き integral は既存の `<msubsup>` に class を付ける
-
-逆に、意図的に避けていること:
-
-- styling のためだけに wrapper 要素を増やす
-- MathJax が付ける `data-mjx-*` を public な styling contract にする
-- すべての利用者に default で layout hook を押しつける
-
-実務上のルールとしては、
-
-- opt-in の class を既存 node に付ける
-- 名前は `math-layout-*` のように presentational だと分かるものにする
-- 構造と semantics は変えない
-
-とするのがよいです。
-
-このやり方なら、sanitizer 下でも比較的扱いやすく、MathJax 側の内部 metadata 変更にも巻き込まれにくくなります。
+1. 式番号のセルと番号の文字列が出力されているかを確認します。`mathml.report` が `mlabeledtr` を報告する理由は [MathML Core 整合ノート](mathml-core-interop-notes.md) にあります。
+2. HTML の後処理で `id` が削除されたり、先頭に別の文字列が付いたりすると、このセレクターは一致しません。`mathjax.setDataAttrs` が制御するのは MathJax の `data-*` です。番号の配置にこのオプションを有効にする必要はありません。
+3. セルが残っている場合は、実際に適用された CSS と式の表示幅を確認します。`mathml.layoutClass` が追加するクラスはプライムや積分などの調整用で、式番号には不要です。
 
 ## トラブルシュートの順番
 
@@ -426,45 +461,28 @@ MathML と SVG は、見た目上は同じ数式でも、CSS に求められる�
 - spacing reset
 - punctuation hanging の reset
 - font control
-- Safari / WebKit 向け調整
+- 立体指定の保持と式番号の配置
 
 が入ります。
 
 ### SVG
 
-MathJax SVG は glyph の位置や shape を SVG 側に焼き込んでいます。
+MathJax は通常、数式の字形を SVG のパスで表します。`\text{日本語}` などが `<text>` で出力された場合は、閲覧環境のフォントも表示に影響します。
 
 そのため `style/math-svg.css` がやるべきことは主に wrapper layout だけです。
 
 - inline / block の切り替え
 - margin
 - block 数式の中央寄せ
+- 長い数式の横スクロール。MathJax が外枠と SVG の両方に最小幅を指定する場合は、外枠だけを本文幅に収める
 
-MathML のような text-typography firewall は不要です。
+`svg.inline.linebreak` が有効な場合、1 つの `mjx-container` に複数の SVG が入ることがあります。配布 CSS は行内式の外枠を `inline-block` にします。独立式の自動折り返しは既定で無効です。`svg.block.linebreak` で有効にすると、改行位置は変換時に決まります。CSS で本文幅を変えても再計算されません。
 
-## この repository にある manual rendering harness
+## CSS の適用を確認する
 
-この repository には、実際にブラウザ差分の問題が出た箇所を手で確認しやすいように、focused な rendering harness も置いてあります。
+[数式の組版比較](../../examples/index.html) の「CSS の有無」では、同じ出力を別々の文書に入れ、B にだけ配布 CSS を読み込みます。ファイルの読み込み、CSS の計算値、式番号の位置、フォントの読み込みを区別できます。
 
-- `example/generated/compare/example-rendering-check-compare.html`
-- `example/generated/compare/example-rendering-check-mode-compare.html`
-
-これらは次の source から生成されます。
-
-- `example/src/example-rendering-check.md`
-
-主に確認したい項目は次です。
-
-- function-like な text の直後の開き括弧
-- Unicode 化された variant と legacy-style variant
-- `\cancel` や `\tag` のような broad package 由来の式
-- native MathML と SVG の見た目差
-
-再生成は以下です。
-
-```sh
-node example/build-examples.js
-```
+[見本の README](../../examples/README.md) に操作方法と原稿の追加手順があります。
 
 ## このプロジェクトでのファイル構成
 

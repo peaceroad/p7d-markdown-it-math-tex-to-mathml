@@ -1,170 +1,23 @@
 # MathJax フォントノート
 
-この文書は、このプロジェクトでフォント設定がどう関係するかと、MathJax 自体のフォント設定とこの plugin の公開 API の境界を整理するためのものです。
+数式の書体を変える場所は `mathjax.output` で決まります。プラグインは CSS やブラウザー用のフォントを自動で読み込みません。[English](../en/mathjax-font-notes.md)
 
-## 対象
+- **MathML（既定）**　ブラウザーが `<math>` を組版します。ページの CSS でローカルフォントや自前で配信する OTF、WOFF2 を指定します。`svg.font` は使いません。
+- **SVG**　MathJax が変換時に字形と配置を決めます。`svg.font` で MathJax の SVG 用フォントを選びます。たとえば `@mathjax/mathjax-stix2-font` をインストールしても、ブラウザーで表示する MathML に STIX Two Math が適用されるわけではありません。
 
-この文書が扱うのは、次の 2 つの出力経路です。
-
-- この plugin の native MathML 出力
-- この plugin の MathJax SVG 出力
-
-この 2 つはフォントの扱い方がかなり違います。ここを混同すると設定を誤りやすくなります。
-
-## まず大事な区別
-
-実際には、フォントの話は 2 系統あります。
-
-### 1. native MathML のフォント
-
-`mathjax.output` を省略するか `'mathml'` にすると、この plugin は raw の `<math>` を出します。
-
-このモードでは:
-
-- MathML の layout はブラウザが行う
-- 使うフォントはページ CSS が選ぶ
-- plugin はフォントを自動ロードしない
-
-つまり MathML 出力では、ブラウザが直接使える本物の math-capable font が必要です。たとえば:
-
-- OS に入っているローカルフォント
-- `@font-face` で自己ホストした OTF / WOFF2
-
-この系統の実フォントの例:
-
-- New Computer Modern Math
-- STIX Two Math
-- XITS Math
-- Libertinus Math
-
-### 2. MathJax SVG 用フォントパッケージ
-
-`mathjax.output` を `'svg'` にすると、MathJax が SVG を生成し、その内部で自前の font data を扱います。
-
-このモードで関係するのは、次のような MathJax font package です。
-
-- `@mathjax/mathjax-newcm-font`
-- `@mathjax/mathjax-stix2-font`
-- `@mathjax/mathjax-pagella-font`
-- `@mathjax/mathjax-termes-font`
-
-これらは MathJax の出力パイプライン用です。
-
-raw MathML に対して `math { font-family: ... }` でそのまま使う「単一のブラウザフォント」とは別物です。
-
-## MathJax のフォントモデル
-
-MathJax v4 では、フォント選択は共通の `output` block に寄っています。
-
-公式に重要なのは次の option です。
-
-- `output.font`
-- `output.fontPath`
-- `svg.fontCache`
-
-参照:
-
-- MathJax v4 font support: <https://docs.mathjax.org/en/latest/upgrading/whats-new-4.0/fonts.html>
-- MathJax output options: <https://docs.mathjax.org/en/latest/options/output/index.html>
-- MathJax SVG output options: <https://docs.mathjax.org/en/latest/options/output/svg.html>
-
-MathJax の公式 demo については:
-
-- web demo は GitHub リポジトリ `mathjax/MathJax-demos-web`
-  (<https://github.com/mathjax/MathJax-demos-web>)
-- node demo は GitHub リポジトリ `mathjax/MathJax-demos-node`
-  (<https://github.com/mathjax/MathJax-demos-node>)
-
-にあります。
-
-これらは、この plugin が直接 import する npm runtime package ではなく、公式の example repository です。
-ローカル実行用に `package.json` を持つことはありますが、この plugin の公開 API 面そのものではありません。
-
-公式 docs から押さえておくべき点:
-
-- MathJax v4 の default font は New Computer Modern
-- Web では `output.font` で `mathjax-stix2` などを選べる
-- `output.fontPath` で font asset の取得先を変えられる
-- Node では `@mathjax/mathjax-...-font` を install するとローカル解決できる
-
-## この plugin での写像
-
-このプラグインでは、`mathjax: { output: 'svg' }` のときに次の設定を MathJax に渡します。
-
-- `svg.font` で指定したフォントクラスやインスタンスを MathJax の `fontData` に渡す
-- `svg.fontCache` で字形の埋め込み方を指定する
-- `svg.scale` で表示倍率を指定する
-- `svg.block.linebreak` の既定値は `false`。`true` にすると、`mathjax.containerWidth`（既定値は 680 ピクセル）を基準にブロック数式を折り返す。`'80%'` や `'24em'` のように幅を指定することもできる。改行位置は SVG の生成時に決まる
-- `svg.inline.linebreak` でインライン数式の分割を切り替える。既定値は `true`
-
-MathML 出力のフォントはページの CSS で指定します。
-
-## 公式 demo の flow との違い
-
-MathJax の公式 demo は、基本的に promise-based な使い方を前提にしています。
-これは v4 では拡張や font data が動的に読み込まれうるため、generic な MathJax 利用として自然です。
-
-一方、この plugin は同期の markdown-it plugin として動きます。
-
-- markdown-it の render は同期
-- 呼び出し側は `md.render()` が即座に文字列を返すことを期待する
-
-そのため、この project は MathJax の flow を同期向けに specialize しています。
-
-- TeX extension は module setup 時に preload する
-- MathML 変換は同期のままにする
-- Node で SVG を出力するときは、追加の字形を同期的に読み込む
-
-これは「MathJax の generic な推奨 flow をそのまま使っている」という意味ではありません。
-同期 markdown-it plugin という前提に合わせた adaptation です。
-
-## 現在のこのプロジェクトの挙動
-
-### MathML 出力
-
-この plugin はフォントファイルを同梱しません。
-
-同梱の baseline stylesheet:
-
-- `style/math-newcm.css`
-- `style/math-stix2.css`
-
-は、既定ではローカルにその数学フォントが入っている前提です。必要なら `@font-face` の source は利用者側で差し替えます。
-
-公開用 CSS の source はここです。
-
-- `style-src/math-mathml-base.css`
-- `style-src/math-mathml-presentation.css`
-- `style-src/math-mathml-newcm-font.css`
-- `style-src/math-mathml-stix2-font.css`
-
-### SVG 出力
-
-Node では:
-
-- `svg.font` にはフォントクラス、インスタンス、`'newcm'` や `'stix2'` などの名前を指定できる。インスタンスに登録済みの字形も使える
-- `svg.font` を省略すると default の `newcm` 経路を使う
-- MathJax に既存の同期 `asyncLoad` bridge があれば、この plugin はそれと合成して使う
-- 既存の `asyncLoad` が非同期なら、黙って上書きせず SVG render 時に明示エラーにする
-
-ブラウザ / bundler では:
-
-- `svg.font` を指定する場合は、インポートしたフォントクラスか、そのインスタンスを渡す
-- 文字列 shorthand は解決しない
-- 追加の字形は `md.render()` の前に読み込んでおく。[README の NewCM の例](../../README.md#svg-math-output-optional)を参照
-
-このプラグインで MathJax 4.1.3 を使う場合、追加の字形モジュールの読み込み先はフォントの `dynamicPrefix` で決まります。旧設定の `svgFontPath` は廃止したため、設定に残っている場合は削除してください。
+[数式の組版比較](../../examples/index.html) で「フォント」を選び、出力形式を切り替えると、A の NewCM と B の STIX Two Math を比較できます。MathML の読み込み結果は各文字に実際に使われたフォントまでは示しません。SVG の見本は 2 種類の MathJax フォントで生成済みです。
 
 ## MathML で使うフォント
 
-raw MathML には、CSS から直接使える本物の数式フォントを使います。
+[math-newcm.css](../../style/math-newcm.css) と [math-stix2.css](../../style/math-stix2.css) はどちらも `custom-math` を定義します。どちらか 1 枚を読み込んでください。既定では `local()` で書体を探し、見つからなければ `font-family: custom-math, math` の後者を使います。ブラウザー用フォントのファイルは配布物に含まれません。
 
-最小例:
+自前で配信する場合は、コピーした CSS の `@font-face` でファイルの URL を指定します。次の例ではローカルの STIX Two Math を優先します。常に配信ファイルを使う場合は `local()` を省きます。XITS Math や Libertinus Math を使う場合も、書体名と URL を変更してください。
 
 ```css
 @font-face {
   font-family: custom-math;
   src: local('STIXTwoMath-Regular'),
+       local('STIX Two Math Regular'),
        url('/fonts/STIXTwoMath-Regular.woff2') format('woff2');
   font-style: normal;
   font-weight: 400;
@@ -175,37 +28,13 @@ math {
 }
 ```
 
-重要なのは、MathJax の SVG/CHTML 用パッケージを、そのまま raw MathML 用 CSS フォントだと思わないことです。
+配布 CSS の構成と余白の調整方法は [MathML CSS ノート](mathml-css-notes.md) にあります。
 
-## NewCM Math WOFF2 再生成
+## NewCM Math の WOFF2 を作る
 
-この repo は NewCM の font asset 自体は commit しません。
+[変換スクリプト](../../tools/convert-newcm-woff2.py) は手元の `NewCMMath-Regular.otf` を使います。フォントのダウンロードは行いません。[CTAN の NewComputerModern](https://ctan.org/pkg/newcomputermodern) から ZIP を入手できます。[開発元の配布ページ](https://download.gnu.org.ua/release/newcm/)もあります。書体によってライセンスが異なるため、使用する版に付属する `License.txt` を確認してください。
 
-NewCM Math の WOFF2 を self-host 用に用意したい場合は、手元の OTF を起点にします。upstream source として自然なのは Antonis Tsolomitis の NewComputerModern package で、開発時に確認したローカル OTF の metadata も GUST Font License を指していました。CTAN にも同じ upstream package / release site が出ています。
-
-この repo は、font を fetch する script も font asset 自体も commit しない方針です。
-upstream package は手動で取得し、source OTF は git 管理外のローカル asset directory に置いて、そのローカル file を converter に渡します。
-
-- CTAN package: <https://ctan.org/pkg/newcomputermodern>
-- upstream release page: <https://download.gnu.org.ua/release/newcm/>
-- CTAN package ZIP: CTAN package page の「Download」link、または `https://mirrors.ctan.org/fonts/newcomputermodern.zip` のような CTAN mirror URL を使います。
-
-ZIP を展開したら、regular weight の NewCM math OTF を使います。
-
-```text
-newcomputermodern/newcomputermodern/otf/NewCMMath-Regular.otf
-```
-
-upstream archive の layout が変わった場合は、展開先から `NewCMMath-Regular.otf` を探してください。
-この repo 内で作業するなら、次の場所に置くと分かりやすいです。
-
-```text
-assets/fonts/newcm/NewCMMath-Regular.otf
-```
-
-`assets/` は git ignore されているため、ローカル font asset は commit されません。
-
-repo には次の任意のローカル helper があります。
+展開したフォルダーで `NewCMMath-Regular.otf` を探し、作業用の `assets/fonts/newcm/` に置きます。`assets/` は Git の追跡対象から除外されています。リポジトリのルートで次のコマンドを実行します。
 
 ```bash
 python -m pip install fonttools brotli
@@ -214,74 +43,67 @@ python tools/convert-newcm-woff2.py --input assets/fonts/newcm/NewCMMath-Regular
 
 Python 3 の実行ファイル名が `python3` の環境では、`python` の代わりに `python3` を使ってください。
 
-これは手元の NewCM Math OTF を WOFF2 へ変換します。
-`--output` を省略した場合は、入力ファイルと同じフォルダに `<input-stem>.woff2` を書き出します。
-あわせて、派生 webfont packaging だと分かるように WOFF2 の metadata も書き換えます。
-ローカル asset 準備用に含めている helper で、font asset の同梱や download は行いません。
+変換できるのは、CFF と MATH テーブルを持ち、内部の書体名とウェイトが NewCM Math Regular に一致する OpenType フォントです。`--output` を省略すると、入力ファイルと同じディレクトリに `NewCMMath-Regular.woff2` を作ります。上の例では `--output` で `NewCMMathCustom-Regular.woff2` を指定しています。
 
-npm wrapper を使うなら、次でも同じです。
+出力先には拡張子 `.woff2` を指定します。既存のファイルを置き換えるには `--force` が必要です。入力と同じファイル、シンボリックリンク、WOFF2 の識別子を持たない既存ファイルは指定できません。
+
+リポジトリのルートからは次のコマンドでも実行できます。
 
 ```bash
 npm run build:newcm-woff2 -- --input assets/fonts/newcm/NewCMMath-Regular.otf --output assets/fonts/newcm/NewCMMathCustom-Regular.woff2
 ```
 
-npm wrapper は `PATH` 上に `python` 実行ファイルがある前提です。Python 3 が `python3` 名で提供される環境では、Python script を `python3` で直接実行してください。
+npm スクリプトは `PATH` 上の `python` を使います。npm からインストールしたプラグインでも、`node_modules/@peaceroad/markdown-it-math-tex-to-mathml/tools/convert-newcm-woff2.py` を Python で直接実行できます。
 
-license metadata は、いまのところ意図的に helper 内の固定値です。一般-purpose なフォント変換 frontend ではなく、この repo 用の packaging metadata として扱っています。
-実際の application では、生成した WOFF2 を application 側の public/static font directory にコピーし、`@font-face` の URL をその配信先に向けます。
+変換後のフォントのファミリー名は `NewCMMathCustom`、PostScript 名は `NewCMMathCustom-Regular` です。ファイル名を変えても内部名は同じです。元ファイルのハッシュを識別子に使い、元の著作権、ライセンス、版、フォント内部の更新日時を保ちます。元にないライセンス記述は追加しません。
+
+[組版見本](../../examples/index.html) で「CSS の有無」、出力形式「MathML」、数式フォント「手元のフォント」を選ぶと、B で変換した WOFF2 を試せます。Web ページで使うときはファイルを配信先に置き、`@font-face` の `url()` を合わせてください。変換処理はリポジトリで `npm run test:font` を実行すると、テスト用に作成したフォントで確認できます。
+
+複数の Python がある場合は、FontTools と Brotli を導入した環境を変換とテストの両方に使います。たとえば Windows で Python 3.13 に導入済みなら、`py -3.13 tools/convert-newcm-woff2.py` に上記の引数を渡し、テストは `py -3.13 test/test_newcm_woff2.py` で実行できます。
 
 ## SVG で使うフォント
 
-SVG 出力では、この plugin の SVG option を使います。
+`mathjax: { output: 'svg' }` を指定し、`svg.font` を省略するか空文字列を渡すと、`@mathjax/src` が依存する New Computer Modern を使います。以下の例では別途 `npm install @mathjax/mathjax-stix2-font` を実行しておきます。
 
-### ブラウザ / bundler
+### ブラウザーとバンドラー
+
+`browser` エクスポート条件を使うか、[README のブラウザー版](../../README.md#browser-bundles)を直接読み込みます。`svg.font` にはフォントクラスかインスタンスを渡します。フォント名の文字列は登録時にエラーになります。
 
 ```js
 import mdit from 'markdown-it'
 import plugin from '@peaceroad/markdown-it-math-tex-to-mathml'
 import { MathJaxStix2Font } from '@mathjax/mathjax-stix2-font/mjs/svg.js'
 
-const md = mdit({ html: true }).use(plugin, {
+const md = mdit().use(plugin, {
   mathjax: { output: 'svg' },
   svg: { font: MathJaxStix2Font, fontCache: 'local' },
 })
 ```
 
+`md.render()` は同期的に文字列を返します。追加の字形は呼び出し前に読み込んでください。たとえば `★` には NewCM の `shapes` が必要です。[README の例](../../README.md#svg-fonts)では字形を登録したインスタンスを渡しています。
+
 ### Node
+
+クラスやインスタンスのほか、`'newcm'`、`'stix2'`、`'pagella'`、`'termes'` と、対応する `@mathjax/mathjax-…-font` パッケージ名も使えます。パッケージを解決できなければ登録時にエラーになります。
 
 ```js
 import mdit from 'markdown-it'
 import plugin from '@peaceroad/markdown-it-math-tex-to-mathml'
 
-const md = mdit({ html: true }).use(plugin, {
+const md = mdit().use(plugin, {
   mathjax: { output: 'svg' },
   svg: { font: 'stix2', fontCache: 'local' },
 })
 ```
 
-`svg.font` を省略した場合は、default の New Computer Modern SVG font 経路を使います。
+Node では既知のフォントに対応する CommonJS パッケージを使い、指定したインスタンスの字形を保ちながら、追加の字形を同期的に読み込みます。最初の SVG 変換時に MathJax の既存の同期 `asyncLoad` と組み合わせます。既存の `asyncLoad` が非同期なら変換時にエラーになります。
 
-## 実務的な覚え方
+### 設定の範囲
 
-次の 1 行で覚えるのがいちばん分かりやすいです。
+- `svg.fontCache` は `'local'`（既定）か `'none'` です。数式ごとに出力するため、ページ全体で共有する `'global'` は使えません。
+- `svg.scale` の既定値は `1` です。`svg.inline.linebreak` の既定値は `true`、`svg.block.linebreak` の既定値は `false` です。幅の指定方法は [README の SVG 設定](../../README.md#svg-options)にあります。
+- MathJax の字形データに含まれない文字は SVG の `<text>` になることがあります。たとえば `\text{日本語}` の表示には閲覧環境のフォントも関係します。
 
-- raw MathML: 「CSS でブラウザフォントを選ぶ」
-- SVG: 「plugin option で MathJax font package を選ぶ」
+[MathJax 本体のフォント設定](https://docs.mathjax.org/en/latest/upgrading/whats-new-4.0/fonts.html)にある `output.font` と `output.fontPath` はプラグインの設定項目にはありません。このプラグインでは `svg.font` を使います。MathJax 4.1.3 で追加の字形モジュールを探す場所はフォントの `dynamicPrefix` で決まります。旧設定の `svgFontPath` は削除してください。
 
-この区別を崩さないだけで、かなりの設定ミスを防げます。
-
-## この repo の example
-
-`example/generated/pages/` の生成物も、この分け方が見えるようにしています。
-
-- `example/generated/pages/example-mathml.html`
-- `example/generated/pages/example-mathml-stix2.html`
-- `example/generated/pages/example-svg.html`
-- `example/generated/pages/example-svg-stix2.html`
-
-比較ページ:
-
-- `example/generated/compare/example-mathml-compare.html`
-- `example/generated/compare/example-svg-compare.html`
-
-これらは `example/build-examples.js` から生成されます。
+MathJax 本体の使い方は[出力全般](https://docs.mathjax.org/en/latest/options/output/index.html)、[SVG 設定](https://docs.mathjax.org/en/latest/options/output/svg.html)、[Web のデモ](https://github.com/mathjax/MathJax-demos-web)、[Node のデモ](https://github.com/mathjax/MathJax-demos-node)を参照してください。

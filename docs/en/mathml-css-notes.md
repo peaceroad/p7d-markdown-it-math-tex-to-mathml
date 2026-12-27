@@ -1,14 +1,49 @@
 # MathML CSS Notes
 
-This note collects the CSS lessons learned while building and testing native MathML output for this project.
+Use this guide to choose a stylesheet and adjust browser-rendered `<math>` to fit the surrounding text. [日本語](../ja/mathml-css-notes.md)
 
-It is intentionally more detailed than the README. The README should stay short and practical; this document explains why the CSS baseline exists and why some resets are stronger than they may first appear.
+## Where the stylesheets help and what to check
 
-## Scope
+**We recommend the distributed CSS for numbered equations and math in Japanese prose.** It reserves room for labels and limits the effects of letter spacing and hanging punctuation on formulas. The browser and math font still determine glyph shapes and script sizes.
 
-This document is about native MathML rendered by browsers from raw `<math>` markup.
+For MathML, load one of [math-newcm.css](../../style/math-newcm.css) or [math-stix2.css](../../style/math-stix2.css). Both declare the same `custom-math` family. Fonts are supplied separately. If the local font is unavailable, the browser falls back to its math font. See the [font notes](mathjax-font-notes.md) for font selection and self-hosting.
 
-It does not describe MathJax CHTML output, and it only touches SVG output to explain why SVG needs a different, much smaller CSS baseline.
+Use [math-svg.css](../../style/math-svg.css) for SVG. Pages with both formats can load it alongside the chosen MathML stylesheet. MathJax CHTML is outside the scope of this guide.
+
+| Check | Behavior and limitations | Samples |
+| --- | --- | --- |
+| Equation numbers | In single equations and two-column `align`, labels move to a separate line below 24em. With multiple alignment pairs, numbers follow each row and some columns may differ across rows. | [01](../../examples/index.html#01), [02](../../examples/index.html#02), [18](../../examples/index.html#18) |
+| Wide equations | Wrapping varies by browser. Where scrolling is needed, check that both ends are reachable and the surrounding page stays in place. SVG numbers are part of the image. | [04](../../examples/index.html#04), [05](../../examples/index.html#05), [14](../../examples/index.html#14) |
+| Spacing in numbered equations | For excessive spacing in Firefox, compare `mathml.block.compact` on and off with 「独立式の整形用空白」. This option omits formatting newlines and indentation. | [05](../../examples/index.html#05), [17](../../examples/index.html#17) |
+| Cancellation | The stroke in `\cancel{x}` depends on browser support for `menclose`. A missing stroke can change the meaning even when all CSS checks pass. Compare with SVG. | [12](../../examples/index.html#12) |
+
+The [browser checks](manual-rendering-checks.md) record the test environment and vendor changes. See the [MathML Core implementation references](manual-rendering-checks.md#mathml-core-implementation-references) when reviewing math fonts and superscript positioning.
+
+On macOS and iOS Safari, recheck [double vertical lines](../../examples/index.html#03), [parentheses after function names](../../examples/index.html#09) and [long aligned equations](../../examples/index.html#14).
+
+## Adjusting sizes and spacing
+
+Load your overrides after the distributed CSS. For example, to reduce the inline math size and tighten the space around display equations within an article, use the following rules.
+
+```css
+article {
+  --math-inline-font-size: 1.1em;
+  --math-block-margin-block: 1.5em;
+}
+```
+
+| Setting | Custom property | Default |
+| --- | --- | --- |
+| Inline font size | `--math-inline-font-size` | `1.15em` |
+| Space before and after inline math | `--math-inline-margin-inline` | `0.15em` |
+| Display font size | `--math-block-font-size` | `1.2em` |
+| Space above and below display math | `--math-block-margin-block` | `2em` |
+| Block padding in each outer table cell | `--math-block-line-margin-block` | `0.5em` |
+| Space after an equation number | `--math-block-label-margin-inline-end` | `0.15em` |
+| Space before and after inline SVG | `--math-svg-inline-margin-inline` | `0.15em` |
+| Space above and below display SVG | `--math-svg-block-margin-block` | `2em` |
+
+For single equations and two-column `align`, the label moves below the formula when the outer `mtable` is **narrower than 24em**. The query uses the [container’s computed font size (CSS Conditional Rules, section 6.1)](https://www.w3.org/TR/css-conditional-5/). With 16 px body text and a display size of 1.2em, the threshold is 460.8 px. Check labels in narrow columns whenever you change the display font size.
 
 ## MathML Core Baseline
 
@@ -123,8 +158,8 @@ The current baseline uses three layers:
 These are close to the MathML Core user-agent stylesheet:
 
 ```css
-math:not([dir]) {
-  direction: ltr;
+math {
+  math-style: compact;
   text-indent: 0;
   line-height: normal;
   font-family: math;
@@ -133,16 +168,13 @@ math:not([dir]) {
   font-weight: normal;
 }
 
+math:not([dir]),
 math[dir="ltr" i] {
   direction: ltr;
 }
 
 math[dir="rtl" i] {
   direction: rtl;
-}
-
-math {
-  math-style: compact;
 }
 
 math[display="block" i] {
@@ -165,9 +197,9 @@ presentation layer that pins `font-family: custom-math, math;`, keeps a
 slightly stronger article-oriented `font-size` / margin setup, and carries the
 project's shared layout/workaround rules.
 
-### Additional guards
+### Inherited text styles and automatic italics
 
-These are not directly listed by MathML Core, but they are useful in real pages:
+After clearing inherited case transformations, the stylesheet restores MathML Core automatic italics on eligible `mi` elements.
 
 ```css
 math,
@@ -184,6 +216,10 @@ math * {
 math mi {
   text-transform: math-auto;
 }
+
+math mi[mathvariant="normal" i] {
+  text-transform: none;
+}
 ```
 
 Why these help:
@@ -191,9 +227,11 @@ Why these help:
 - `hanging-punctuation: none`
   prevents punctuation hanging from prose typography rules
 - `text-transform: none`
-  protects most of the math subtree from accidental uppercase/small-caps styling
+  Clears case transformations inherited from prose. If small caps persist, also check [`font-variant-caps`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/font-variant-caps).
 - `math mi { text-transform: math-auto; }`
-  restores the MathML Core behavior for identifiers after the broader subtree reset
+  Applies mathematical italics to eligible single-character identifiers. Multi-character function names are unaffected. [MathML Core, section 4.2](https://www.w3.org/TR/mathml-core/)
+- `math mi[mathvariant="normal" i] { text-transform: none; }`
+  Turns off automatic italics for explicitly upright identifiers such as `\mathrm{x}`. Compare the two forms of `x` in [sample 07](../../examples/index.html#07).
 - `font-kerning: auto`
   restores font-default kerning behavior
 - `font-feature-settings: normal`
@@ -220,8 +258,19 @@ visual defaults and layout/workaround rules such as:
 - `font-family: custom-math, math`
 - inline/block font-size and margin defaults
 - tagged-equation layout rules
-- `mathml.layoutClass`-driven CSS hooks
-- WebKit-specific heuristic spacing adjustments
+- horizontal scrolling for wide display equations
+
+For legacy attributes remaining in modes such as `mathml.mode: 'mathjax'`, the stylesheet sets bold weight and `text-transform: none` for `mathvariant="bold"`, and bold weight and italic style for `mathvariant="bold-italic"`. The CSS alone cannot reproduce double-struck or script letters. Compare the [math alphabets in each mode](mathml-core-interop-notes.md#current-status-by-variant).
+
+The browser and math font determine script sizes and integral spacing. The previous `--math-letter-spacing` adjustment, browser-specific scaling and negative margins after integrals have been removed. Use `mathml.layoutClass` to target local adjustments in your own CSS.
+
+In Chrome, enabling horizontal scrolling can also trigger a small vertical scrollbar when glyph bounds extend beyond the math box. For display equations without a direct `mtable` child, 0.5em of the default space on each side of the block axis moves into padding. Setting `--math-block-margin-block` to zero still leaves 0.5em of padding above and below these equations. Equations with a direct `mtable` child use padding on the outer table cells instead.
+
+In Firefox 162, a long unnumbered `align` could widen the page even with `overflow-x: auto` on `math`. The stylesheet gives the table its own scroll box with `display: block` and `overflow-x: auto` when an `mtable[columnalign="right left"]` is the sole child of display math and has no direct `mlabeledtr` child. This leaves nested matrices and numbered equations alone.
+
+In [sample 14](../../examples/index.html#14) with NewCM at 240 px, horizontal page overflow dropped from 86 px to 0 px. The equation scrolls as a unit, keeping the equals signs aligned. See the [browser results and verification steps](manual-rendering-checks.md).
+
+An outer `mlabeledtr` places the equation number in its first cell. The stylesheet reserves a separate track for it. For a single equation or two-column `align`, the number moves below the formula when the available width is less than 24em. With additional alignment pairs, cells stay in source order with the number at the end. Columns may differ across those rows.
 
 References:
 
@@ -252,6 +301,10 @@ math mi {
   text-transform: math-auto;
 }
 
+math mi[mathvariant="normal" i] {
+  text-transform: none;
+}
+
 math {
   text-indent: 0;
   line-height: normal;
@@ -277,7 +330,7 @@ This is intentionally explicit. For the problem class we hit in practice, clear 
 
 ## Avoiding Full Reset on `math`
 
-No. A blanket reset of every CSS property is not a good baseline for MathML.
+A blanket reset can undo useful styles, such as the text color inherited from the surrounding paragraph.
 
 MathML Core does not say “reset all properties”. It defines a targeted
 user-agent baseline for properties that are known to interfere with math
@@ -291,9 +344,8 @@ level:
   MathML formulas are expected to inherit surrounding text color unless the
   author intentionally styles them otherwise. MathML Core explicitly shows
   examples where a formula inherits its parent color.
-- `display`, `math-style`, `math-depth`, `math-shift`
-  These are part of the MathML/CSS math layout model and are better left to
-  the browser's MathML implementation and the markup itself.
+- `display`, `math-style`, `math-depth` and `math-shift`
+  The stylesheet sets `math-style` on `math` to reflect inline or display layout and adjusts `display` for specific tables and cells. It avoids a blanket override and leaves `math-depth` and `math-shift` to the browser.
 - `direction`
   This should not be blanket-reset in a way that overrides explicit
   `dir="rtl"` on a formula. Mirror the Core default only when `dir` is absent.
@@ -332,9 +384,9 @@ For this project, the better approach is:
 
 One practical example from this project is `text-transform`:
 
-- a broad `text-transform: none` reset is useful to block prose-wide uppercase/small-caps rules
-- but MathML Core expects identifier-like `<mi>` content to keep `text-transform: math-auto`
-- so the baseline explicitly restores `math-auto` on `math mi`
+- Start with `text-transform: none` to clear case transformations inherited from prose.
+- Restore `math-auto` on `mi` elements as specified by MathML Core.
+- Keep `text-transform: none` for identifiers marked `mathvariant="normal"`.
 
 ## Reset Target Scope: `math, math *`
 
@@ -357,40 +409,25 @@ That is why the baseline uses both:
 
 This is defensive, but deliberate.
 
-## CSS hook design for MathML
+## Targeting individual elements with `mathml.layoutClass`
 
-This project also uses optional CSS hooks for layout tuning via `mathml.layoutClass`.
+The default output omits layout classes. Set `mathml: { layoutClass: true }` to add classes to existing elements that match these structures after TeX expansion. Both MathML modes support the option.
 
-The key design choice is:
+- `math-layout-prime` targets an `<mo>` containing one of `′`, `″`, `‴` or `⁗`.
+- `math-layout-msup-bar` targets an `<msup>` with a vertical bar `|` in the base `<mo>` and an `<mn>` exponent, as in `|x|^2`. It skips `|x|^n`.
+- `math-layout-integral` targets an `<msubsup>` whose base is an `<mo>` containing `∫`, as in `\int_0^1`. A single lower limit or an `<munderover>` does not match.
 
-- add `class` attributes to existing MathML elements
-- do not change the MathML structure just to create styling targets
+A single string names the prime class. In a comma-separated string, empty slots keep their position. For example, `',bar,integral'` skips primes and names the other two classes. An object accepts `prime`, `msupBar` and `integral`. Set an individual value to `true` to use its default class name.
 
-Why this is the safest pattern:
+The distributed stylesheets leave these classes unstyled. The yellow highlighting in pane B of [sample 08](../../examples/index.html#08) under 「クラスの有無」 belongs to the example. Class selectors work directly on the MathML elements without extra wrappers or `data-mjx-*` attributes.
 
-- `class` is a normal global attribute for MathML, just as it is for HTML
-- CSS can target it without relying on MathJax-private metadata
-- the underlying MathML semantics stay the same
+## When equation numbers disappear or move to the left
 
-Examples from this project:
+The stylesheet matches `mtd[id^="mjx-eqn"]` in the first cell of an `mlabeledtr` in the outer display table. Compare the output of `\tag{1}` in [sample 01](../../examples/index.html#01) with the DOM after the host page has processed it.
 
-- prime operators get a class on the existing `<mo>`
-- `|^2`-style cases get a class on the existing `<msup>`
-- integrals with limits get a class on the existing `<msubsup>`
-
-What this project deliberately avoids for hook design:
-
-- inserting extra wrapper elements only for styling
-- depending on MathJax-generated `data-mjx-*` attributes as a public styling contract
-- enabling layout hooks by default for every consumer
-
-The practical rule is:
-
-- prefer opt-in classes on existing MathML nodes
-- keep the hook names clearly presentational (for example `math-layout-*`)
-- leave structure and semantics unchanged
-
-This makes the hooks easier to reason about, safer under sanitizers, and less brittle across MathJax changes.
+1. Check that the output contains the label cell and its text. The [MathML Core notes](mathml-core-interop-notes.md) explain why `mathml.report` may flag `mlabeledtr`.
+2. If post-processing removes the `id` or prepends another string, the selector no longer matches. The `mathjax.setDataAttrs` option controls MathJax `data-*` attributes. Equation numbering works with its default value.
+3. If the label cell is intact, check the applied stylesheet and the width available to the formula. The optional `mathml.layoutClass` hooks target primes, integrals and similar details. Labels work independently of these classes.
 
 ## Troubleshooting order
 
@@ -429,43 +466,24 @@ That is why the MathML baseline includes:
 - text-spacing resets
 - punctuation-hanging reset
 - font control
-- Safari/WebKit-oriented layout adjustments
+- upright identifiers and equation number placement
 
 ### SVG
 
-MathJax SVG output already bakes glyph positions into the SVG paths and layout.
+MathJax usually represents math glyphs as SVG paths. When input such as `\text{日本語}` produces SVG `<text>`, fonts on the viewing device also affect the result.
 
 That means `style/math-svg.css` only needs simple container layout rules such as:
 
 - inline vs block display
 - margins
 - centering block formulas
+- horizontal scrolling for wide formulas. When MathJax gives both the wrapper and SVG a minimum width, only the wrapper shrinks to the column.
 
-SVG does not need the same text-typography reset layer.
+With `svg.inline.linebreak` enabled, one `mjx-container` can hold several SVGs. The stylesheet makes the inline wrapper an `inline-block`. For display math, `svg.block.linebreak` controls automatic wrapping at conversion time and defaults to `false`. Changing the column width in CSS leaves the computed rows intact.
 
-## Manual rendering harness in this repository
+## Verifying CSS in a browser
 
-This repository also includes a small manual rendering harness focused on the cases that have actually caused browser issues:
-
-- `example/generated/compare/example-rendering-check-compare.html`
-- `example/generated/compare/example-rendering-check-mode-compare.html`
-
-These pages are generated from:
-
-- `example/src/example-rendering-check.md`
-
-Use them when you need to manually verify:
-
-- function-like text followed by an opening parenthesis
-- Unicode and legacy-style math variants
-- broad-package constructs such as `\cancel` and `\tag`
-- visual differences between native MathML and SVG output
-
-Regenerate them with:
-
-```sh
-node example/build-examples.js
-```
+Open [examples/index.html](../../examples/index.html). The default view uses identical markup in separate documents. Only B loads the distributed stylesheet. Check the stylesheet load, computed values, equation number position and font availability separately. The [examples README](../../examples/README.md) describes the controls and sources.
 
 ## File layout in this project
 

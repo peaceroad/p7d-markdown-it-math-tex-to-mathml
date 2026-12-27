@@ -1,9 +1,7 @@
 /* NewCM-specific MathML font source. Override src if you self-host the font. */
 @font-face {
   font-family: custom-math;
-  src: local('NewCMMath-Regular');
-       /* url('https://example.com/assets/fonts/NewCMMath-Regular.otf') format('opentype'); */
-       /* url('path/to/NewCMMathCustom-Regular.woff2') format('woff2'); */
+  src: local('NewCMMath-Regular'), local('NewComputerModernMath-Regular');
   font-style: normal;
   font-weight: 400;
 }

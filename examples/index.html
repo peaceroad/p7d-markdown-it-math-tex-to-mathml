@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>数式の組版比較 ｜ MathML・SVG</title>
+  <link rel="stylesheet" href="ui/comparison.css">
+  <script defer src="generated/samples.js"></script>
+  <script defer src="ui/inspect.js"></script>
+  <script defer src="ui/comparison.js"></script>
+</head>
+<body>
+  <header class="mast">
+    <a class="skip" href="#work">比較画面へ</a>
+    <div class="wrap">
+      <svg class="mark" aria-hidden="true" viewBox="0 0 46 46" fill="none">
+        <rect width="46" height="46" rx="9" fill="currentColor"/>
+        <path d="M8 13.5h30M8 32.5h30" stroke="#93d4c3" stroke-dasharray="2.5 3"/>
+        <path d="M31 10C21 2 26 44 15 36" stroke="white" stroke-width="3.3" stroke-linecap="round"/>
+      </svg>
+      <h1>数式の組版比較</h1>
+      <span class="brand">MathML &amp; SVG</span>
+      <div class="actions">
+        <a href="README.md">README <span aria-hidden="true">↗</span></a>
+        <button id="reset" type="button" aria-label="初期設定に戻す"><span aria-hidden="true">↺</span><span class="reset-name"> 初期設定に戻す</span></button>
+      </div>
+    </div>
+  </header>
+  <noscript>この比較画面では JavaScript を使います。原稿は src フォルダーで読めます。</noscript>
+
+  <div class="wrap workspace">
+    <nav aria-label="数式の見本">
+      <div id="contents"></div>
+      <label class="compact" for="case">見本を選択</label>
+      <select class="compact" id="case"></select>
+    </nav>
+
+    <main id="work" tabindex="-1">
+      <div class="heading">
+        <h2><span id="number"></span><span id="title"></span></h2>
+        <div class="arrows">
+          <button type="button" id="previous" aria-label="前の見本">←</button>
+          <button type="button" id="next" aria-label="次の見本">→</button>
+        </div>
+      </div>
+      <p id="note"></p>
+
+      <form id="controls">
+        <div>
+          <label for="compare">比較する項目</label>
+          <select id="compare">
+            <option value="css">CSS の有無</option>
+            <option value="font">フォント</option>
+            <option value="output">MathML と SVG</option>
+            <option value="mode">MathML のモード</option>
+            <option value="compact">独立式の整形用空白</option>
+            <option value="classes">クラスの有無</option>
+          </select>
+        </div>
+        <div id="format-field">
+          <label for="format">出力形式</label>
+          <select id="format"><option value="mathml">MathML</option><option value="svg">SVG</option></select>
+        </div>
+        <div id="font-field">
+          <label for="font">数式フォント</label>
+          <select id="font">
+            <option value="newcm">NewCM</option>
+            <option value="stix2">STIX Two Math</option>
+            <option value="system">ブラウザーの既定</option>
+            <option value="file">手元のフォント</option>
+          </select>
+        </div>
+        <div class="width">
+          <label for="width">本文幅の上限 <span id="value">680 px</span></label>
+          <input type="range" id="width" min="240" max="680" step="10" value="680">
+        </div>
+        <div class="options">
+          <label for="stack"><input type="checkbox" id="stack"> 縦に並べる</label>
+          <label for="tracking"><input type="checkbox" id="tracking"> 本文の字間を広げる</label>
+          <div id="local" hidden>
+            <label for="file">OTF・WOFF2</label>
+            <input id="file" type="file" accept=".otf,.woff2" aria-describedby="privacy">
+            <small id="privacy">このページ内でのみ使用します。</small>
+          </div>
+        </div>
+      </form>
+      <p id="context"></p>
+      <div id="panes"></div>
+      <template id="pane">
+        <section class="pane">
+          <header>
+            <h3><span class="letter"></span><span class="name"></span></h3>
+            <span class="pixels"></span>
+          </header>
+          <div class="paper">
+            <div class="ruler"></div>
+            <iframe title="数式の表示"></iframe>
+          </div>
+          <footer>
+            <div class="status"></div>
+            <div class="font-info"></div>
+          </footer>
+        </section>
+      </template>
+
+      <section class="readings">
+        <div class="heading">
+          <h3 id="readings-title">CSS と配置の実測値</h3>
+          <label for="diff"><input type="checkbox" id="diff"> 差がある項目のみ</label>
+        </div>
+        <div class="table-wrap" tabindex="0" role="region" aria-labelledby="readings-title">
+          <table>
+            <caption class="sr">各見本の計算済みスタイルと配置</caption>
+            <thead>
+              <tr><th scope="col">測定項目</th><th scope="col" id="colA">A</th><th scope="col" id="colB">B</th></tr>
+            </thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+        <p id="message" role="status"></p>
+        <details class="help">
+          <summary>判定の読み方</summary>
+          <p>✓ は期待値と一致した項目です。値だけの項目は参考情報です。差のある行は B の背景色が変わります。測定対象は最初の行内式、最初の独立式、最初の式番号です。横幅は最も長い式も調べます。幅が足りないときは縦に並べてください。</p>
+          <p>フォントは読み込みの成否を示します。各文字に使われたフォントや、字形の正しさまでは判定しません。見た目は上の見本で確認してください。</p>
+        </details>
+      </section>
+
+      <details open>
+        <summary>Markdown 原稿</summary>
+        <pre><code id="source"></code></pre>
+      </details>
+      <details id="markup">
+        <summary>生成された HTML と CSS の読み込み例</summary>
+        <label for="side">表示する出力</label>
+        <select id="side"><option>A</option><option>B</option></select>
+        <pre><code id="html"></code></pre>
+      </details>
+    </main>
+  </div>
+</body>
+</html>

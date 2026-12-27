@@ -1,7 +1,6 @@
 @font-face {
   font-family: custom-math;
-  src: local('NewCMMath-Regular');
-
+  src: local('NewCMMath-Regular'), local('NewComputerModernMath-Regular');
   font-style: normal;
   font-weight: 400;
 }
@@ -23,12 +22,12 @@ math mi {
   text-transform: math-auto;
 }
 
-math {
-  math-style: compact;
+math mi[mathvariant="normal" i] {
+  text-transform: none;
 }
 
-math:not([dir]) {
-  direction: ltr;
+math {
+  math-style: compact;
   text-indent: 0;
   line-height: normal;
   font-family: math;
@@ -37,6 +36,7 @@ math:not([dir]) {
   font-weight: normal;
 }
 
+math:not([dir]),
 math[dir="ltr" i] {
   direction: ltr;
 }
@@ -60,217 +60,132 @@ math[display="inline" i] {
   --math-block-margin-block: 2em;
   --math-block-line-margin-block: 0.5em;
   --math-block-label-margin-inline-end: 0.15em;
-  --math-letter-spacing: 0.05em;
 }
 
-math:not([dir]),
-math[dir="ltr" i],
-math[dir="rtl" i] {
+math {
   font-family: custom-math, math;
-  font-size: var(--math-block-font-size);
+  font-size: var(--math-inline-font-size);
+  margin-inline: var(--math-inline-margin-inline);
+}
 
-  &:not([display="block" i]) {
-    margin-inline: var(--math-inline-margin-inline);
-    font-size: var(--math-inline-font-size);
-  }
+math [mathvariant="bold" i] {
+  font-weight: bold;
+  text-transform: none;
+}
 
-  .math-layout-integral + :is(mo, mi) {
-    margin-inline-start: -0.5em;
-  }
-
-  @supports selector(::-webkit-search-cancel-button) {
-    mi + mo {
-      margin-inline: calc(var(--math-letter-spacing) * 1);
-    }
-
-    mi + :is(mi, mn) {
-      margin-inline-start: calc(var(--math-letter-spacing) * 1);
-    }
-
-    mi + mrow {
-      margin-inline-start: calc(var(--math-letter-spacing) * 2);
-    }
-
-    [mathvariant="bold"] {
-      font-weight: bold;
-      text-transform: none;
-    }
-
-    [mathvariant="normal"] {
-      font-style: normal;
-    }
-
-    [mathvariant="bold-italic"] {
-      font-weight: bold;
-      font-style: italic;
-    }
-
-    msup > mi + mi {
-      font-size: 0.85em;
-      margin-inline-start: 0.05em;
-
-      &:first-child {
-        margin-inline-start: 0.1em;
-      }
-    }
-
-    msup > mrow > mi {
-      font-size: 1em;
-      margin-inline-start: 0.05em;
-
-      &:first-child {
-        margin-inline-start: 0.1em;
-      }
-    }
-
-    msubsup > *:not(:nth-child(1)) {
-      margin-inline-start: 0.1em;
-    }
-
-    .math-layout-prime {
-      transform: scale(1.4);
-      transform-origin: 0 -0.8em;
-      margin-inline: 0.25em 0.15em;
-    }
-
-    .math-layout-msup-bar {
-      position: relative;
-      margin-inline-start: 0.2em;
-
-      &:has(> mo:first-child[stretchy="false"]) {
-        top: -0.05em;
-      }
-
-      &:has(> mo:first-child:not([stretchy="false"])) {
-        top: -0.25em;
-      }
-    }
-
-    .math-layout-integral + :is(mo, mi) {
-      margin-inline-start: -0.75em;
-    }
-
-    > mtable[columnalign="right left"] > mtr > mtd {
-      &:nth-child(1) {
-        text-align: -webkit-right;
-        position: relative;
-        right: -0.6em;
-      }
-
-      &:not(:nth-child(1)) {
-        text-align: -webkit-left;
-      }
-    }
-  }
+math [mathvariant="bold-italic" i] {
+  font-weight: bold;
+  font-style: italic;
 }
 
 math[display="block" i] {
   margin: var(--math-block-margin-block) auto;
+  font-size: var(--math-block-font-size);
+  overflow-x: auto;
 
-  mtable > :is(mtr, mlabeledtr) > mtd {
+  &:not(:has(> mtable)) {
+    padding-block: 0.5em;
+    margin-block: max(0px, calc(var(--math-block-margin-block) - 0.5em));
+  }
+
+  > mtable > :is(mtr, mlabeledtr) > mtd {
     padding-block: var(--math-block-line-margin-block);
   }
 
-  &:has(> mtable:not([columnalign="right left"]) > mlabeledtr > mtd[id^="mjx-eqn"]) {
-    margin-inline: 0;
+  > mtable[columnalign="right left"]:only-child:not(:has(> mlabeledtr)) {
+    display: block;
+    overflow-x: auto;
+  }
 
-    > mtable {
-      inline-size: 100%;
+  > mtable[columnalign="right left"] > mtr > mtd:first-child {
+    text-align: end;
+  }
 
-      > mlabeledtr {
-        inline-size: 100%;
-        display: grid;
-        grid-template-columns: 1fr;
-        align-items: baseline;
-
-        > mtd {
-          display: math;
-
-          &[id^="mjx-eqn"] {
-            @supports (-moz-appearance: none) {
-              display: block;
-            }
-
-            grid-column: 1 / -1;
-            grid-row: 1 / 2;
-            justify-self: end;
-            padding-inline-end: 0.2em;
-          }
-
-          &:not([id^="mjx-eqn"]) {
-            grid-column: 1 / -1;
-            grid-row: 1 / 2;
-            justify-self: center;
-          }
-        }
-      }
-    }
+  > mtable[columnalign="right left"] > mtr > mtd:last-child {
+    text-align: start;
   }
 }
 
-math[display="block" i]:has(> mtable[columnalign="right left"] > mlabeledtr > mtd[id^="mjx-eqn:"]) {
-  margin-inline: 0;
+math[display="block" i] > mtable:has(> mlabeledtr > mtd[id^="mjx-eqn"]) {
+  --math-columns: 1fr max-content 1fr;
+  display: grid;
+  inline-size: 100%;
+  grid-template-columns: var(--math-columns);
+  overflow-x: auto;
+  container: math-equation / inline-size;
 
-  > mtable {
+  &[columnalign="right left"] {
+    --math-columns: 1fr max-content max-content 1fr;
+  }
+
+  > :is(mtr, mlabeledtr) {
     display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: var(--math-columns);
+    align-items: baseline;
     inline-size: 100%;
-    grid-template-columns: 1fr auto auto 1fr;
 
-    > mtr,
-    mlabeledtr {
-      display: grid;
+    @supports (display: math) or (-moz-appearance: none) {
       grid-template-columns: subgrid;
-      grid-column: 1 / -1;
+    }
+
+    > mtd {
+      display: block;
+      display: math;
+      grid-area: 1 / 2;
+      justify-self: end;
+    }
+
+    > mtd:last-child {
+      grid-column: -3;
+      justify-self: center;
+    }
+
+    > mtd[id^="mjx-eqn"] {
+      grid-column: -2;
+      padding-inline: 1em var(--math-block-label-margin-inline-end);
+      white-space: nowrap;
+    }
+  }
+
+  &[columnalign="right left"] > :is(mtr, mlabeledtr) {
+    --math-columns: 1fr repeat(2, minmax(max-content, 3fr)) 1fr;
+
+    > mtd:last-child {
+      justify-self: start;
+    }
+  }
+
+  &:has(> mlabeledtr > mtd:nth-child(4), > mtr > mtd:nth-child(3)) {
+    display: block;
+
+    > :is(mtr, mlabeledtr) {
+      display: flex;
       align-items: baseline;
-      position: relative;
+      justify-content: safe center;
 
       > mtd {
-        display: math;
+        flex: none;
+        padding-inline: 0.3em;
+      }
+
+      > mtd[id^="mjx-eqn"] {
+        order: 1;
+        position: static;
       }
     }
+  }
 
-    > mtr > mtd {
-      &:nth-child(1) {
-        grid-column: 2;
-        justify-self: end;
-        text-align: end;
-      }
-
-      &:nth-child(2) {
-        grid-column: 3;
-        justify-self: start;
-        text-align: start;
-      }
+  @container math-equation (inline-size < 24em) {
+    &[columnalign="right left"] > :is(mtr, mlabeledtr) {
+      --math-columns: 0 repeat(2, minmax(max-content, 1fr)) 0;
     }
 
-    > mlabeledtr > mtd {
-      &[id^="mjx-eqn"] {
-        @supports (-moz-appearance: none) {
-          display: block;
-        }
-
-        position: absolute;
-        right: calc(var(--math-block-label-margin-inline-end) * -1);
-        top: 50%;
-        transform: translateY(-50%);
-        white-space: nowrap;
-        z-index: 10;
-      }
-
-      &:nth-child(2) {
-        grid-column: 2;
-        justify-self: end;
-      }
-
-      &:nth-child(3) {
-        grid-column: 3;
-        justify-self: start;
-        text-align: start;
-
-        @supports (-moz-appearance: none) {
-          margin-inline-start: -0.4em;
-        }
-      }
+    > mlabeledtr > mtd[id^="mjx-eqn"] {
+      grid-area: 2 / 1 / auto / -1;
+      padding-block-start: 0;
+      position: sticky;
+      inset-inline-end: 0;
     }
   }
 }

@@ -1,5 +1,14 @@
 # Notes for agents
 
+## MathML rendering guides
+
+- [MathML Core interoperability](docs/en/mathml-core-interop-notes.md) · [日本語](docs/ja/mathml-core-interop-notes.md) — output modes, variant conversion, non-Core elements and `mathml.report`.
+- [MathML CSS notes](docs/en/mathml-css-notes.md) · [日本語](docs/ja/mathml-css-notes.md) — stylesheet selection, layout decisions, required markup and known limitations. Edit `style-src/` and rebuild the bundles in `style/`.
+- [Font notes](docs/en/mathjax-font-notes.md) · [日本語](docs/ja/mathjax-font-notes.md) — local fonts, WOFF2 generation and MathJax SVG font loading.
+- [Browser checks](docs/en/manual-rendering-checks.md) · [日本語](docs/ja/manual-rendering-checks.md) — dated measurements, vendor changes and checks to repeat with the [comparison page](examples/index.html) and its [Japanese walkthrough](examples/README.md).
+
+Keep the rationale for CSS workarounds in the CSS notes and version-specific observations in the browser checks. Update the English and Japanese guides together when the documented behavior changes.
+
 ## Implementation flow details
 
 ### Scope and module constraints
@@ -29,7 +38,8 @@
 ### Parsing and rendering
 
 - A complete `$$...$$` line or a pair of standalone `$$` lines can interrupt a paragraph without a blank line. The block rule participates in markdown-it's paragraph, reference, blockquote and list termination checks. Silent probes validate the closing delimiter without converting TeX or advancing the parser.
-- When line deletion is enabled, renderer-inline-text 0.12.0 removes `★` and `%%` comment lines after block parsing and before inline parsing. Removing a line may leave an unmatched `$` as text. Fences and complete display blocks keep their contents for their own parsers, including TeX's treatment of `%`.
+- When line deletion is enabled, `@peaceroad/markdown-it-renderer-inline-text` removes `★` and `%%` comment lines after block parsing and before inline parsing. Removing a line may leave an unmatched `$` as text. Fences and complete display blocks keep their contents for their own parsers, including TeX's treatment of `%`.
+- The host registers its choice of attrs plugin. Keep TeX braces within recognized formulas and leave adjacent attribute syntax to the host. `test/attrs.test.js` checks both attrs packages in both registration orders, with both entry points and output formats.
 - Keep comment syntax in the companion plugin. This integration needs no `sourceLineBreaks` metadata. Generated `math_inline.content` may contain formatting newlines or a multiline `data-latex` value. Check both plugin orders in `test/comment-lines.test.js`.
 - Inline math detects `$...$` using unescaped single-dollar delimiters; `$$` is not treated as inline.
 - Currency-like prose is left literal when `$` appears after whitespace/start-of-line, is followed by a number-like token (`5`, `5.20`, `5,000`), and that token is followed by whitespace/end-of-line/`.`, `,`, or `:`.
@@ -56,7 +66,7 @@
 - Group shared conversion settings under `mathjax` and format-specific settings under `mathml` and `svg`. Use `inline` and `block` for independently configurable behavior. These are plugin settings. Forward only the fields consumed by MathJax.
 - Capture settings during the first successful `.use()`, before lazy document creation. Later calls return before reading options. A failed validation must leave the instance available for a corrected install.
 - `mathjax.output` selects `'mathml'` (default) or `'svg'` for both inline and block expressions. Invalid output names fail during setup.
-- `mathjax.setDataAttrs` controls MathJax-generated `data-*` metadata (default: false). Set it to `true` to keep them. Other `data-*` attributes are preserved.
+- `mathjax.setDataAttrs` controls the metadata filter (default: false). See `MATHJAX_DATA_NAME` in the shared core for the names it filters. SVG may still include `data-table` or `data-labels`. Even when set to `true`, a successful Unicode conversion clears the original variant markers.
   It does not remove non-`data-*` attributes like `xmlns`, `display`, `width`, `height`, `viewBox`, `role`, or `aria-*`.
 - `mathml.inline.compact` and `mathml.block.compact` suppress serializer indentation independently. Preserve whitespace in `<mtext>`, attribute values and the block token's final newline. Check `test/mathml-core-interop.test.js` in both MathML modes.
 - `mathml.layoutClass` controls class injection as the visitor writes MathML.
@@ -67,7 +77,7 @@
 - Setup validates `mathml.mode` for both output formats. It controls only MathML serialization.
   - `'browser'` (default): normalize explicit token-level `mathvariant` usage using a MathJax-style Unicode mathematical alphanumeric transform, keep ordinary identifiers untouched, remove legacy `mathvariant` on successful Unicode rewrites, add limited inline-style fallbacks when Unicode conversion is not possible while preserving the legacy `mathvariant` attribute, and preserve unsupported variants instead of silently degrading them.
   - `'mathjax'`: skip project normalization and keep output closer to raw MathJax Presentation MathML.
-- Enabling `mathml.report` resets `env.mathmlReport` before each render. MathML adds findings and SVG leaves an empty array. When reporting is off, preserve any caller-owned value.
+- Enabling `mathml.report` resets `env.mathmlReport` before block parsing, including inline-only parses. Report entries follow conversion order, so display math may precede earlier inline math. SVG leaves an empty array. When reporting is off, preserve any caller-owned value.
   - Findings can include MathJax `<merror>` output (`math-error`), non-Core element names, legacy `mathvariant` usage except `mathvariant="normal"`, browser-mode fallback markers (`style-fallback-mathvariant`, `unsupported-mathvariant`, `unconverted-mathvariant`), and `nested-mathsize` for nested relative font-size declarations.
 - `mathjax.em`, `mathjax.ex` and `mathjax.containerWidth` supply pixel metrics to both conversion paths. The container width alone leaves automatic wrapping off.
 - Read `svg` only for SVG output. `svg.inline.linebreak` defaults to `true` and allows multiple inline SVGs. `svg.block.linebreak` defaults to `false`. Set it to `true` for the full container width, or supply a positive length or percentage string. MathJax computes rows inside one SVG at conversion time.
@@ -77,12 +87,14 @@
 
 ### Tooling and generated assets
 
-- For option changes, keep the README defaults and migration examples in sync with `npm test` and both entry points. Run `npm run build` for the browser entry and styles, then `node example/build-examples.js` to refresh sample pages. Node's `--conditions=browser` checks export resolution. Use the browser harness below for visual layout checks.
+- For option changes, keep the README defaults and migration examples in sync with `npm test` and both entry points. Run `npm run build` for the browser entry and styles, then `npm run build:examples` to refresh sample pages. Node's `--conditions=browser` checks export resolution. Use the browser harness below for visual layout checks.
 - `tools/generate-browser-entry.js` is the source of truth for the browser entry's static TeX extension imports.
-- `tools/generate-math-styles.js` builds the standalone CSS bundles in `style/` from `style-src/`.
+- `tools/generate-math-styles.js` builds the standalone CSS bundles in `style/` from `style-src/`. `npm test` checks CSS, sample data and browser entry synchronization. When changing CSS defaults, check `examples/ui/inspect.js` and both CSS notes against the generated styles.
+- For equation labels, preserve the outer `mlabeledtr > mtd[id^="mjx-eqn"]` selector. Compare samples 01, 02, 05 and 18 on both sides of the 24em container query. Check sample 14 at 240 px for page overflow. The example page measures the first label, so inspect subsequent labels separately.
+- The npm package exports `./style/*.css` and includes `tools/convert-newcm-woff2.py`. For changes to either, compare `npm diff --diff=@peaceroad/markdown-it-math-tex-to-mathml@latest --diff-name-only` with `npm pack --dry-run` and verify that the documented stylesheet paths resolve. The repository guides and examples stay outside the package.
 - `tools/convert-newcm-woff2.py` is an optional local helper for converting a user-supplied `NewCMMath-Regular.otf` into `NewCMMathCustom-Regular.woff2` with repo-specific webfont metadata.
   It does not download fonts and the repo intentionally does not commit NewCM font assets.
-  The npm wrapper assumes `python` is on `PATH`; use `python3 tools/convert-newcm-woff2.py ...` directly on environments that expose Python 3 as `python3`.
+  Run `npm run test:font` separately for the synthetic font tests. The converter and tests need FontTools and Brotli in the same Python environment. Both npm scripts use `python` on `PATH`. For other interpreter names, invoke `tools/convert-newcm-woff2.py` and `test/test_newcm_woff2.py` directly.
 - `assets/` and `scripts/` are local/ignored work areas; do not assume files there are part of the committed package.
 
 ## MathJax notes
@@ -131,7 +143,7 @@
 - Shared MathML CSS sources are split into `style-src/math-mathml-base.css` (Core-aligned reset/guard layer) and `style-src/math-mathml-presentation.css` (shared project presentation/layout layer).
   `style/math-newcm.css`, `style/math-stix2.css`, and `style/math-svg.css` are generated standalone bundles built from CSS sources in `style-src/` via `npm run build:styles`.
 - The shared base mirrors the MathML Core user-agent reset for text-oriented properties and also adds author-level guards like `hanging-punctuation: none` for browser quirks that MathML Core does not explicitly enumerate.
-- Manual browser-rendering verification is currently centered on `example/src/example-rendering-check.md`, the compare entry pages under `example/generated/compare/`, and their single-view iframe sources under `example/generated/pages/`; this is the main rendering harness for iOS/WebKit issues.
+- Manual rendering checks use `examples/index.html` with separate sample documents. The Markdown in `examples/src/` generates `examples/generated/samples.js` via `tools/build-examples.js`. See `examples/README.md` for the checks, including iOS/WebKit cases.
 - MathJax linebreaking hints (e.g. `data-overflow="linebreak"`) are not used by browsers when rendering raw MathML.
 - AssistiveMML is a MathJax feature for injecting hidden MathML alongside non-MathML outputs (CHTML/SVG).
   This plugin already emits MathML directly when `mathjax.output` is `'mathml'`, so AssistiveMML is not relevant there.

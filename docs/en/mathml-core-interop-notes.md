@@ -1,309 +1,62 @@
 # MathML Core Interop Notes
 
-This note records how the current project relates to the latest MathML Core editor's draft and where the project intentionally stops short of being a strict MathML Core emitter.
+This plugin emits **Presentation MathML** by default. It converts some math alphabets to Unicode for native browser rendering. The output can still contain elements outside MathML Core. Use `mathml.report` to find cases that need review. [日本語](../ja/mathml-core-interop-notes.md)
 
-## Scope
+## Output formats and modes
 
-This document is about output semantics and interoperability, not CSS styling details.
+- `mathjax.output` selects the format for both inline and display math. The default `'mathml'` produces `<math>`. With `'svg'`, MathJax wraps SVG output in `<mjx-container>`.
+- `mathml.mode` controls how MathML represents math alphabets. Both `'browser'` (the default) and `'mathjax'` work in Node and browser bundles. Setting it to `'strict'` throws during setup.
+- `mathml.report` enables diagnostics independently of the mode. It defaults to `false`.
 
-The main question is:
+Both MathML modes omit selected MathJax metadata and indent the markup by default. See the [README options](../../README.md#options) for `mathjax.setDataAttrs`, `mathml.inline.compact`, `mathml.block.compact` and `mathml.layoutClass`.
 
-- what does the plugin emit today?
-- which parts are aligned with MathML Core?
-- which parts are still broader MathJax Presentation MathML behavior?
+## Math alphabets in MathML Core
 
-## MathML Core vs Presentation MathML
+The [published MathML Core specification](https://www.w3.org/TR/mathml-core/) and [editor’s draft](https://w3c.github.io/mathml-core/) use `mathvariant="normal"` to cancel automatic italics on `<mi>`. They recommend the corresponding Unicode characters for other math alphabets.
 
-These are related, but they are not the same layer.
-
-- Presentation MathML is the broader MathML notation for visual mathematical layout
-- MathML Core is the browser-oriented core subset that user agents are expected to implement interoperably
-
-So this project's "Core-oriented" steps should be understood as:
-
-- taking broader Presentation MathML output from MathJax
-- then moving some parts toward shapes that fit MathML Core and current browser behavior better
-
-This project does not implement a generic "MathML Core normalizer" in the formal spec sense.
-That phrase is only a practical shorthand for "make MathJax-generated MathML more Core- and browser-friendly".
-
-Important consequence:
-
-- broader Presentation MathML may still be authored and emitted in browser documents
-- but interoperable browser behavior is only defined by MathML Core for the Core subset
-- features omitted from Core are described in MathML 4, and Core treats non-Core MathML elements as unknown elements
-- so output outside the Core subset depends more heavily on browser-specific implementation behavior or graceful fallback
-
-## Baseline: what the project emits
-
-When `mathjax.output` is omitted or set to `'mathml'`, this project emits serialized Presentation MathML produced by MathJax, with a small number of project-specific post-processing steps:
-
-- optional stripping of MathJax-generated `data-*` metadata
-- optional whitespace compaction
-- optional `mathml.layoutClass` CSS hook injection
-- `\mathbb` normalization to Unicode double-struck characters
-
-This means the project is **not** a general MathML Core normalizer today.
-
-It is more accurate to describe the current behavior as:
-
-- MathJax Presentation MathML
-- plus a few compatibility hardening steps for raw browser MathML
-
-## Latest MathML Core Draft Findings
-
-The latest editor's draft remains consistent with the direction that motivated the current implementation.
-
-References:
-
-- Editor's draft: <https://w3c.github.io/mathml-core/>
-- Published TR: <https://www.w3.org/TR/mathml-core/>
-- MathJax "Convert Mathvariant to Unicode" filter example: <https://docs.mathjax.org/en/v4.0/advanced/synchronize/filters.html#convert-mathvariant-to-unicode>
-
-### 1. `mathvariant` is still not the preferred path
-
-The current draft explicitly says that the `mathvariant` attribute is only used to cancel automatic italic on `<mi>`.
-
-For other style/variant cases, the proper Unicode Mathematical Alphanumeric Symbols should be used instead.
-
-That matters directly for TeX macros such as:
-
-- `\mathbb`
-- `\mathbf`
-- `\mathcal`
-- `\mathfrak`
-
-Project consequence:
-
-- the existing `\mathbb` Unicode normalization is clearly in the right direction
-- other style variants are still emitted using legacy `mathvariant` values, so they are **not** fully Core-oriented yet
+For background on browser differences in legacy `mathvariant` handling, see the W3C minutes and the WebKit report in the [MathML Core implementation references](manual-rendering-checks.md#mathml-core-implementation-references).
 
 ## Current status by variant
 
-### `\mathbb`
+Use the MathML mode comparison in [sample 10](../../examples/index.html#10) to inspect the generated HTML and the rendered glyphs. The table shows the relevant parts of each result with character references decoded.
 
-Current behavior:
-
-- `\mathbb{R}` becomes `ℝ`
-- the legacy `mathvariant="double-struck"` attribute is removed
-
-This is the strongest Core-aligned part of the current output strategy.
-
-### `\mathbf`, `\mathcal`, `\mathfrak`, etc.
-
-Current behavior:
-
-- these are still serialized using `mathvariant="bold"`, `mathvariant="script"`, `mathvariant="fraktur"`, and similar legacy values
-
-This is acceptable as Presentation MathML, but it is not the same thing as a strict MathML Core strategy.
-
-## Core element subset vs MathJax output
-
-The current MathML Core element list is intentionally limited.
-
-That means a broader Presentation MathML pipeline can still produce valid MathML that goes beyond the Core subset.
-
-Important examples from this project:
-
-- `\cancel` can produce `<menclose>`
-- `\tag` can produce `<mlabeledtr>`
-
-This does **not** make the project incorrect.
-
-It simply means:
-
-- `mathjax.texPackages` is a TeX parser/input-scope option
-- it is not a guarantee that the resulting output is limited to MathML Core constructs
-
-## Meaning of `mathjax.texPackages`
-
-`mathjax.texPackages` controls which MathJax TeX packages are active for a given `MarkdownIt` instance.
-
-It is best understood as:
-
-- parser strictness
-- macro availability
-- package-level behavior control
-
-It should **not** be described as:
-
-- a Core-only output mode
-- a strict MathML subset switch
-
-This distinction is important because users can otherwise assume that `mathjax: { texPackages: ['base'] }` implies MathML Core conformance, which is not what the option is designed to do.
-
-## CSS alignment note
-
-MathML Core now defines a fairly explicit user-agent stylesheet for `<math>`, including values such as:
-
-- `direction: ltr`
-- `text-indent: 0`
-- `letter-spacing: normal`
-- `word-spacing: normal`
-- `line-height: normal`
-- `font-family: math`
-- `font-size: inherit`
-- `font-style: normal`
-- `font-weight: normal`
-- `display: inline math`
-
-This confirms that the project's author-level baseline CSS is moving in the correct direction.
-
-However, the project stylesheet is still intentionally broader than the Core UA stylesheet because it also acts as:
-
-- a consumer theme baseline
-- a prose-typography firewall
-- a browser workaround layer
-
-So it should be described as:
-
-- Core-informed baseline CSS
-
-not as:
-
-- a direct copy of the MathML Core UA stylesheet
-
-## Best current description of the project
-
-The most accurate short description today is:
-
-- A markdown-it plugin that emits MathJax-backed MathML or SVG
-- Default MathML output is browser-oriented Presentation MathML with explicit variant normalization
-- The plugin is **not yet** a strict MathML Core emitter
-
-## Current MathML modes
-
-The project now separates the raw MathML contract from reporting:
-
-- `mathml: { mode: 'browser' }`
-- `mathml: { mode: 'mathjax' }`
-- `mathml: { report: true }`
+| TeX | `browser` (default) | `mathjax` |
+| --- | --- | --- |
+| `x` | `<mi>x</mi>` | Same |
+| `\mathrm{x}` | `<mi mathvariant="normal">x</mi>` | Same |
+| `\mathbb{R}` | `ℝ` | `R` with `mathvariant="double-struck"` |
+| `\mathbf{F}` | `𝐅` | `<mi mathvariant="bold">F</mi>` |
+| `\mathcal{A}` | `𝒜` followed by variation selector U+FE00 | `A` with `mathvariant="script"` |
+| `\mathfrak{g}` | `𝔤` | `g` with `mathvariant="fraktur"` |
+| `\mathit{h}` | `ℎ` | `h` with `mathvariant="italic"` |
 
 ### `mathml: { mode: 'browser' }`
 
-This is the default.
+The serializer converts tokens that carry an explicit math variant. For example, the markup for `\mathbb{R}` contains `<mi>&#x211D;</mi>`. The browser handles automatic italics for plain `x`.
 
-It applies Unicode variant normalization before serialization, but keeps that rewrite focused on **tokens that clearly come from explicit variant macros**.
-
-In practical terms, that means inputs such as:
-
-- `\mathbf{x}`
-- `\mathit{x}`
-- `\mathcal{A}`
-- `\mathfrak{g}`
-
-are candidates for normalization, while an ordinary identifier like plain `$x$` is left alone.
-
-The implementation follows the same general strategy as MathJax's official
-"Convert Mathvariant to Unicode" filter example:
-
-- prefer Unicode Mathematical Alphanumeric Symbols when possible
-- preserve the one Core-valid `mathvariant="normal"` case on single-character `mi`
-- remove legacy `mathvariant` / `data-mjx-variant` usage for transformed tokens
-- add a CSS `style` fallback only when Unicode conversion is not possible and a reasonable CSS approximation exists
-- preserve the original legacy variant markup when no safe Unicode or CSS fallback exists
-- leave plain identifiers unchanged unless they come from an explicit variant directive
-
-Source and provenance:
-
-- official docs page:
-  <https://docs.mathjax.org/en/v4.0/advanced/synchronize/filters.html#convert-mathvariant-to-unicode>
-- MathJax documentation repository:
-  <https://github.com/mathjax/MathJax-docs>
-- MathJax source package:
-  <https://github.com/mathjax/MathJax-src>
-
-Important boundary:
-
-- this project does **not** import that filter as a runtime helper from npm
-- instead, it implements the same mapping approach locally inside the plugin
-- the Unicode range tables and style-fallback ideas were adapted from the official example and are now tracked in this repository's own tests and docs
-
-Licensing note:
-
-- MathJax and its documentation are Apache-2.0 licensed
-- this repository keeps attribution in these docs and in source comments near the transform mapping tables
-- the current implementation is an adapted project-local implementation, not a verbatim runtime dependency on MathJax docs code
-
-Examples:
-
-- `\mathbf{E}` -> `𝐄`
-- `\mathcal{A}` -> `𝒜︀`
-- `\mathit{h}` -> `ℎ`
-- `\mathbf{+}` -> plain `+` with `mathvariant="bold"` kept and `style="font-weight: bold"` added
-- plain `x` -> plain `x`
-
-That fallback is intentionally limited.
-It is only used when Unicode conversion is not possible and when MathJax's own example provides a reasonable CSS approximation.
-When the project takes that path, it keeps the legacy `mathvariant` attribute so future browser implementations can still use it, and adds presentational style so current browsers remain usable without requiring external CSS.
-It is an approximation for interoperability, not a claim of perfect typographic equivalence.
-
-If neither Unicode conversion nor a reasonable CSS fallback is available, the project keeps the original legacy variant markup and reports the residual issue.
-This avoids silently downgrading unsupported cases such as `\mathbb{+}` to plain punctuation.
-
-This does **not** make the whole output a strict Core subset.
-
-For example:
-
-- non-Core elements such as `<menclose>` still remain
-- not every TeX construct can be rewritten to a pure Unicode/Core form
-
-Why the current browser mode stops there:
-
-- `<menclose>` is not just a font-variant issue; rewriting it would require changing the expression structure or dropping notation semantics
-- `<mlabeledtr>` from `\tag` is similarly not a simple token-variant rewrite
-- forcing those into ad-hoc Core-looking markup would risk incorrect layout, weaker semantics, or surprising incompatibilities
-
-So the current design choice is:
-
-- normalize token-level math variants when there is a clear Unicode/Core story
-- report broader non-Core constructs
-- leave stricter rejection or alternative rendering strategies to future strict/SVG-oriented modes
+- Successful conversion removes `mathvariant`, `data-mjx-variant` and `data-mjx-mathvariant` from the token, even with `mathjax.setDataAttrs: true`.
+- For a single-character italic `<mi>` without a Unicode mapping, the serializer clears the variant and leaves styling to the browser.
+- Where CSS can approximate a variant, the serializer adds an inline style. For example, `\mathbf{+}` retains `mathvariant="bold"` and gains `style="font-weight: bold"`.
+- Where neither conversion nor approximation is available, the serializer keeps the variant. For example, `\mathbb{+}` produces `<mo mathvariant="double-struck">+</mo>`. The resulting glyph depends on the browser and font.
 
 ### `mathml: { mode: 'mathjax' }`
 
-This is the opt-out mode.
+This mode skips the variant conversion and keeps MathJax’s `mathvariant` attributes. The distributed CSS provides limited styling for `bold` and `bold-italic`. Check the markup and the visual result separately.
 
-It skips project normalization and keeps output closer to MathJax's broader Presentation MathML serialization.
+## TeX packages and Core elements
 
-That means:
+`mathjax.texPackages` selects the TeX packages active on a MarkdownIt instance. A supplied list replaces the defaults. The plugin always adds `base`. With `[]`, for example, `\cancel{x}` produces an `<merror>`. The list leaves the preloaded modules unchanged and does not restrict the output to Core elements.
 
-- legacy `mathvariant` output is preserved
-- explicit variants such as `\mathbf`, `\mathcal`, `\mathfrak`, and `\mathbb` stay closer to MathJax's raw Presentation MathML form
-- non-Core structures such as `<menclose>` and `<mlabeledtr>` remain exactly as MathJax produces them
+With the default TeX packages, both MathML modes preserve the following structures.
 
-### `mathml.report`
+- `\tag{1}` puts the label in an `<mlabeledtr>`. The [distributed CSS](mathml-css-notes.md) positions labels in the outer table.
+- `\cancel{x}` uses `<menclose>`. The distributed CSS leaves the stroke to the browser. If the stroke carries meaning, compare the SVG rendering in [sample 12](../../examples/index.html#12).
 
-Set `mathml: { report: true }` when you want interoperability findings for the final MathML output of the selected mode.
+Reproducing these structures would require more than character substitution. See the [security boundary](../../README.md#security-boundary) when processing untrusted input.
 
-Current findings can include:
+## `mathml.report`
 
-- `non-core-element`
-- `legacy-mathvariant`
-- `style-fallback-mathvariant`
-- `unsupported-mathvariant`
-- `unconverted-mathvariant`
-
-This means:
-
-- in `mathml: { mode: 'browser' }`, the report usually contains only residual non-Core or fallback cases
-- in `mathml: { mode: 'mathjax' }`, the report can also include broader legacy `mathvariant` findings
-
-`tag` is a typical boundary example.
-`\tag` creates structure such as `<mlabeledtr>`, so neither MathML mode changes the HTML/MathML structure there.
-It is intentionally outside the token-level rewrite scope.
-
-The cancel family behaves the same way and remains `<menclose>`.
-This project does not try to draw `<menclose>` notation with shipped CSS in the standard raw-MathML path.
-If the visual result must be reliable, prefer SVG.
-
-Browser-mode-specific findings can include:
-
-- `style-fallback-mathvariant`
-- `unsupported-mathvariant`
-- `unconverted-mathvariant`
-
-Example:
+Pass an `env` object to `md.render()` or `md.renderInline()`. The plugin adds one entry to `env.mathmlReport` for each formula with findings. The `tex` field contains the input passed to MathJax without delimiters, `display` is `true` for display math, and `issues` lists the findings for the formula.
 
 ```js
 import mdit from 'markdown-it'
@@ -327,19 +80,23 @@ console.log(env.mathmlReport)
 */
 ```
 
-Notes:
+| `type` | What to check |
+| --- | --- |
+| `math-error` | MathJax emitted `<merror>`. Check TeX syntax and enabled packages. |
+| `non-core-element` | The element name falls outside the plugin’s Core element list. Check labels and cancellation strokes. |
+| `nested-mathsize` | A `mathsize` occurs inside another one. The issue records the inner `value` and the nearest enclosing `ancestorValue`. |
+| `legacy-mathvariant` | A `mathvariant` value other than `normal` remains in the output. |
+| `style-fallback-mathvariant` | The `browser` mode added inline CSS to approximate the variant. |
+| `unsupported-mathvariant` | The `browser` mode has no mapping for this variant name. |
+| `unconverted-mathvariant` | The `browser` mode recognizes the variant but could neither map these characters to Unicode nor approximate them with CSS. |
 
-- the report is reset per render
-- expressions without findings are omitted from the array
-- when `mathjax.output` is `'svg'`, enabling `mathml.report` resets `env.mathmlReport` to an empty array on every render. SVG adds no findings
+- Consecutive size declarations such as `$\tiny x, \small x, \large x$` nest relative sizes. Group them as `${\tiny x}, {\small x}, {\large x}$` to compare sizes against the same parent. See [sample 11](../../examples/index.html#11).
+- The report groups repeated findings within a formula and lists variant conversion issues first. If an internal variant and its emitted value differ, both may appear. For example, `\mathcal{+}` can report `-tex-calligraphic` and `script`.
+- Entries follow conversion order. Markdown-it processes blocks before inline content, so a display equation may precede an earlier inline formula in the report.
+- When enabled, reporting resets the array on every parse. SVG output leaves it empty. When disabled, the plugin leaves the caller’s `env.mathmlReport` untouched.
 
-## Best next improvement
+An empty report cannot guarantee correct TeX or rendering. For example, the default packages can leave an unknown command in `<mtext>` without an `<merror>`.
 
-The next most valuable future improvement is no longer "add a report mode" but:
+## Source and attribution
 
-1. decide whether browser mode should become the permanent public default contract
-2. widen normalization only when MathJax and MathML Core provide a clear mapping story
-3. only later consider a true strict mode that rejects or rewrites broader constructs
-4. in parallel, continue work on SVG/browser-rendering robustness for cases where native MathML portability remains poor
-
-This keeps the current broad compatibility intact while making Core-oriented usage explicit.
+The [plugin implementation](../../script/math-tex-to-mathml-core.js) adapts the Unicode mappings and CSS fallbacks from MathJax’s [Convert Mathvariant to Unicode](https://docs.mathjax.org/en/v4.0/advanced/synchronize/filters.html#convert-mathvariant-to-unicode) example. The plugin implements the tables and conversion locally. Both [MathJax](https://github.com/mathjax/MathJax-src) and its [documentation](https://github.com/mathjax/MathJax-docs) use the Apache-2.0 license.

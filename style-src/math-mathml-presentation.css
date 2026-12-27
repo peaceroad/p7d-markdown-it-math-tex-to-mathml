@@ -1,16 +1,7 @@
 /*
- * Shared MathML presentation and layout tuning.
- *
- * These values are project defaults, not MathML Core constants. They cover:
- *   1. common visual theme values
- *   2. shared layout rules
- *   3. browser/layout workarounds that are not part of the Core reset layer
- */
-
-/*
- * Theme tokens.
- *
- * Keep these conservative so consumers can override them easily.
+ * Presentation defaults for the two standalone MathML stylesheets.
+ * Let the math font and math-depth size scripts, delimiters and operators.
+ * mathml.layoutClass exposes hooks for local adjustments.
  */
 :root {
   --math-inline-font-size: 1.15em;
@@ -19,236 +10,143 @@
   --math-block-margin-block: 2em;
   --math-block-line-margin-block: 0.5em;
   --math-block-label-margin-inline-end: 0.15em;
-  --math-letter-spacing: 0.05em;
 }
 
-/*
- * Shared project presentation defaults.
- *
- * MathML Core's UA stylesheet uses `font-family: math` and `font-size: inherit`.
- * The base layer mirrors that on `math:not([dir])`, so match that specificity
- * here when applying the stronger article-oriented public theme values.
- */
-math:not([dir]),
-math[dir="ltr" i],
-math[dir="rtl" i] {
+math {
   font-family: custom-math, math;
-  font-size: var(--math-block-font-size);
-
-  &:not([display="block" i]) {
-    margin-inline: var(--math-inline-margin-inline);
-    font-size: var(--math-inline-font-size);
-  }
-
-  /* Optional layout hook for mathml.layoutClass integral-with-limits output. */
-  .math-layout-integral + :is(mo, mi) {
-    margin-inline-start: -0.5em;
-  }
-
-  /*
-   * WebKit-specific spacing and layout workarounds.
-   *
-   * The numeric offsets below are heuristic tuning values from the project's
-   * rendering fixtures, not spec-derived constants. Keep them tied to observed
-   * browser behavior and adjust only with visual verification.
-   */
-  @supports selector(::-webkit-search-cancel-button) {
-    mi + mo {
-      margin-inline: calc(var(--math-letter-spacing) * 1);
-    }
-
-    mi + :is(mi, mn) {
-      margin-inline-start: calc(var(--math-letter-spacing) * 1);
-    }
-
-    mi + mrow {
-      margin-inline-start: calc(var(--math-letter-spacing) * 2);
-    }
-
-    [mathvariant="bold"] {
-      font-weight: bold;
-      text-transform: none;
-    }
-
-    [mathvariant="normal"] {
-      font-style: normal;
-    }
-
-    [mathvariant="bold-italic"] {
-      font-weight: bold;
-      font-style: italic;
-    }
-
-    msup > mi + mi {
-      font-size: 0.85em;
-      margin-inline-start: 0.05em;
-
-      &:first-child {
-        margin-inline-start: 0.1em;
-      }
-    }
-
-    msup > mrow > mi {
-      font-size: 1em;
-      margin-inline-start: 0.05em;
-
-      &:first-child {
-        margin-inline-start: 0.1em;
-      }
-    }
-
-    msubsup > *:not(:nth-child(1)) {
-      margin-inline-start: 0.1em;
-    }
-
-    .math-layout-prime {
-      transform: scale(1.4);
-      transform-origin: 0 -0.8em;
-      margin-inline: 0.25em 0.15em;
-    }
-
-    .math-layout-msup-bar {
-      position: relative;
-      margin-inline-start: 0.2em;
-
-      &:has(> mo:first-child[stretchy="false"]) {
-        top: -0.05em;
-      }
-
-      &:has(> mo:first-child:not([stretchy="false"])) {
-        top: -0.25em;
-      }
-    }
-
-    .math-layout-integral + :is(mo, mi) {
-      margin-inline-start: -0.75em;
-    }
-
-    > mtable[columnalign="right left"] > mtr > mtd {
-      &:nth-child(1) {
-        text-align: -webkit-right;
-        position: relative;
-        right: -0.6em;
-      }
-
-      &:not(:nth-child(1)) {
-        text-align: -webkit-left;
-      }
-    }
-  }
+  font-size: var(--math-inline-font-size);
+  margin-inline: var(--math-inline-margin-inline);
 }
 
-/* Display-math presentation and tagged-equation layout rules. */
+/* Fallbacks for legacy values left by mathml.mode: 'mathjax'. */
+math [mathvariant="bold" i] {
+  font-weight: bold;
+  text-transform: none;
+}
+
+math [mathvariant="bold-italic" i] {
+  font-weight: bold;
+  font-style: italic;
+}
+
 math[display="block" i] {
   margin: var(--math-block-margin-block) auto;
+  font-size: var(--math-block-font-size);
+  overflow-x: auto;
 
-  /* Centering multiple expressions. */
-  mtable > :is(mtr, mlabeledtr) > mtd {
+  /* Inline glyph bounds can extend past the math box and trigger a
+   * vertical scrollbar in Chromium. Reserve space inside the scroll area
+   * from the existing outer spacing. Table cells already have padding. */
+  &:not(:has(> mtable)) {
+    padding-block: 0.5em;
+    margin-block: max(0px, calc(var(--math-block-margin-block) - 0.5em));
+  }
+
+  > mtable > :is(mtr, mlabeledtr) > mtd {
     padding-block: var(--math-block-line-margin-block);
   }
 
-  /* Formula number by \tag{}. */
-  &:has(> mtable:not([columnalign="right left"]) > mlabeledtr > mtd[id^="mjx-eqn"]) {
-    margin-inline: 0;
+  /* In Firefox a wide, unnumbered align can overflow the page despite
+   * overflow-x on math. Limit scrolling to the outer alignment table. */
+  > mtable[columnalign="right left"]:only-child:not(:has(> mlabeledtr)) {
+    display: block;
+    overflow-x: auto;
+  }
 
-    > mtable {
-      inline-size: 100%;
+  > mtable[columnalign="right left"] > mtr > mtd:first-child {
+    text-align: end;
+  }
 
-      > mlabeledtr {
-        inline-size: 100%;
-        display: grid;
-        grid-template-columns: 1fr;
-        align-items: baseline;
-
-        > mtd {
-          display: math;
-
-          &[id^="mjx-eqn"] {
-            @supports (-moz-appearance: none) {
-              display: block;
-            }
-
-            grid-column: 1 / -1;
-            grid-row: 1 / 2;
-            justify-self: end;
-            padding-inline-end: 0.2em;
-          }
-
-          &:not([id^="mjx-eqn"]) {
-            grid-column: 1 / -1;
-            grid-row: 1 / 2;
-            justify-self: center;
-          }
-        }
-      }
-    }
+  > mtable[columnalign="right left"] > mtr > mtd:last-child {
+    text-align: start;
   }
 }
 
-/* Special layout for right/left aligned equation systems with tags. */
-math[display="block" i]:has(> mtable[columnalign="right left"] > mlabeledtr > mtd[id^="mjx-eqn:"]) {
-  margin-inline: 0;
+/* An outer MathJax label is the first cell. Keep it in flow, leaving
+ * nested tables (e.g. a matrix inside a numbered equation) alone. */
+math[display="block" i] > mtable:has(> mlabeledtr > mtd[id^="mjx-eqn"]) {
+  --math-columns: 1fr max-content 1fr;
+  display: grid;
+  inline-size: 100%;
+  grid-template-columns: var(--math-columns);
+  overflow-x: auto;
+  container: math-equation / inline-size;
 
-  > mtable {
+  &[columnalign="right left"] {
+    --math-columns: 1fr max-content max-content 1fr;
+  }
+
+  > :is(mtr, mlabeledtr) {
     display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: var(--math-columns);
+    align-items: baseline;
     inline-size: 100%;
-    grid-template-columns: 1fr auto auto 1fr;
 
-    > mtr,
-    mlabeledtr {
-      display: grid;
+    /* WebKit lays out the outer mtable as a MathML table, so it can't
+     * supply grid tracks to its children. Use symmetric row tracks there. */
+    @supports (display: math) or (-moz-appearance: none) {
       grid-template-columns: subgrid;
-      grid-column: 1 / -1;
+    }
+
+    > mtd {
+      display: block;
+      display: math;
+      grid-area: 1 / 2;
+      justify-self: end;
+    }
+
+    > mtd:last-child {
+      grid-column: -3;
+      justify-self: center;
+    }
+
+    > mtd[id^="mjx-eqn"] {
+      grid-column: -2;
+      padding-inline: 1em var(--math-block-label-margin-inline-end);
+      white-space: nowrap;
+    }
+  }
+
+  &[columnalign="right left"] > :is(mtr, mlabeledtr) {
+    --math-columns: 1fr repeat(2, minmax(max-content, 3fr)) 1fr;
+
+    > mtd:last-child {
+      justify-self: start;
+    }
+  }
+
+  /* Keep additional alignment pairs in source order. */
+  &:has(> mlabeledtr > mtd:nth-child(4), > mtr > mtd:nth-child(3)) {
+    display: block;
+
+    > :is(mtr, mlabeledtr) {
+      display: flex;
       align-items: baseline;
-      position: relative;
+      justify-content: safe center;
 
       > mtd {
-        display: math;
+        flex: none;
+        padding-inline: 0.3em;
+      }
+
+      > mtd[id^="mjx-eqn"] {
+        order: 1;
+        position: static;
       }
     }
+  }
 
-    > mtr > mtd {
-      &:nth-child(1) {
-        grid-column: 2;
-        justify-self: end;
-        text-align: end;
-      }
-
-      &:nth-child(2) {
-        grid-column: 3;
-        justify-self: start;
-        text-align: start;
-      }
+  @container math-equation (inline-size < 24em) {
+    &[columnalign="right left"] > :is(mtr, mlabeledtr) {
+      --math-columns: 0 repeat(2, minmax(max-content, 1fr)) 0;
     }
 
-    > mlabeledtr > mtd {
-      &[id^="mjx-eqn"] {
-        @supports (-moz-appearance: none) {
-          display: block;
-        }
-
-        position: absolute;
-        right: calc(var(--math-block-label-margin-inline-end) * -1);
-        top: 50%;
-        transform: translateY(-50%);
-        white-space: nowrap;
-        z-index: 10;
-      }
-
-      &:nth-child(2) {
-        grid-column: 2;
-        justify-self: end;
-      }
-
-      &:nth-child(3) {
-        grid-column: 3;
-        justify-self: start;
-        text-align: start;
-
-        @supports (-moz-appearance: none) {
-          margin-inline-start: -0.4em;
-        }
-      }
+    > mlabeledtr > mtd[id^="mjx-eqn"] {
+      grid-area: 2 / 1 / auto / -1;
+      padding-block-start: 0;
+      position: sticky;
+      inset-inline-end: 0;
     }
   }
 }

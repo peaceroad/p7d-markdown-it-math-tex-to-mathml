@@ -36,9 +36,13 @@ math * {
   hyphens: manual;
 }
 
-/* Restore the MathML Core default for identifiers after the subtree reset. */
+/* Keep explicit upright identifiers upright, including single-letter units. */
 math mi {
   text-transform: math-auto;
+}
+
+math mi[mathvariant="normal" i] {
+  text-transform: none;
 }
 
 /*
@@ -52,10 +56,6 @@ math mi {
  */
 math {
   math-style: compact;
-}
-
-math:not([dir]) {
-  direction: ltr;
   text-indent: 0;
   line-height: normal;
   font-family: math;
@@ -64,6 +64,7 @@ math:not([dir]) {
   font-weight: normal;
 }
 
+math:not([dir]),
 math[dir="ltr" i] {
   direction: ltr;
 }

@@ -1,154 +1,125 @@
+"""Build the optional NewCM Math Regular webfont from a local OpenType file."""
+
 from __future__ import annotations
 
 import argparse
-import sys
+import hashlib
+from io import BytesIO
+import os
 from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
 
 try:
-    from fontTools.ttLib import TTFont
+    from fontTools.ttLib import TTFont, TTLibError, woff2
 except ModuleNotFoundError as error:
-    TTFont = None
     FONTTOOLS_IMPORT_ERROR = error
 else:
     FONTTOOLS_IMPORT_ERROR = None
 
 
-ROOT_DIR = Path(__file__).resolve().parent.parent
-SOURCES = [
-    "https://ctan.org/pkg/newcomputermodern",
-    "https://download.gnu.org.ua/release/newcm/",
-]
+SOURCE_NAME = "NewCMMath-Regular"
 CUSTOM_FAMILY = "NewCMMathCustom"
-CUSTOM_FULL_NAME = "NewCMMathCustom-Regular"
-CUSTOM_POSTSCRIPT_NAME = "NewCMMathCustom-Regular"
-CUSTOM_UNIQUE_ID = "NewCMMathCustom-Regular; 4.0"
-CUSTOM_COPYRIGHT_APPEND = (
-    "WOFF2 conversion metadata and packaging by "
-    "@peaceroad/markdown-it-math-tex-to-mathml project."
-)
-CUSTOM_LICENSE_DESCRIPTION = (
-    'Derived webfont packaging from "New Computer Modern". '
-    "Converted from OTF to WOFF2 without changing glyph outlines. "
-    "Distributed under the GUST Font License (GFL), legally identical to "
-    "LPPL 1.3c or later."
-)
-CUSTOM_LICENSE_URL = "https://tug.org/fonts/licenses/GUST-FONT-LICENSE.txt"
+CUSTOM_NAME = f"{CUSTOM_FAMILY}-Regular"
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        description="Convert a NewCM Math OTF into a WOFF2 file with project metadata.",
-        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--input", type=Path, required=True, help="Local NewCMMath-Regular.otf")
+    parser.add_argument(
+        "--output", type=Path, help="Destination (default: input path with a .woff2 suffix)"
     )
     parser.add_argument(
-        "--input",
-        type=Path,
-        required=True,
-        help="Path to the source NewCM Math OTF file.",
-    )
-    parser.add_argument(
-        "--output",
-        type=Path,
-        default=None,
-        help="Path to the generated WOFF2 file with rewritten metadata.",
+        "--force", action="store_true", help="Replace an existing WOFF2 file"
     )
     return parser.parse_args()
 
 
-def ensure_input(path: Path) -> None:
-    if path.exists():
-        return
-    sources = "\n".join(f"  - {url}" for url in SOURCES)
-    raise FileNotFoundError(
-        f"Input font not found: {path}\n"
-        "Expected a local NewCM Math OTF asset.\n"
-        f"Known upstream sources:\n{sources}"
-    )
+def validate_font(font: TTFont) -> None:
+    if (
+        font.flavor is not None
+        or font.sfntVersion != "OTTO"
+        or not all(tag in font for tag in ("name", "CFF ", "MATH"))
+        or font["name"].getDebugName(6) != SOURCE_NAME
+        or font["name"].getBestSubFamilyName() != "Regular"
+        or font["CFF "].cff.fontNames != [SOURCE_NAME]
+    ):
+        raise ValueError("Expected a NewCMMath-Regular OpenType font with a MATH table.")
 
 
-def collect_name_strings(font: TTFont, name_id: int) -> set[str]:
-    values: set[str] = set()
-    for record in font["name"].names:
-        if record.nameID != name_id:
-            continue
-        try:
-            values.add(record.toUnicode())
-        except Exception:
-            values.add(record.string.decode(errors="replace"))
-    return values
+def rewrite_metadata(font: TTFont, source_id: str) -> None:
+    # Preserve the source's copyright, license, version and style records.
+    # Versions in the name, head and CFF tables can disagree across releases.
+    names = font["name"]
+    replacements = {1: CUSTOM_FAMILY, 3: f"{CUSTOM_NAME};{source_id}", 4: CUSTOM_NAME, 6: CUSTOM_NAME}
+    for record in names.names:
+        if record.nameID in replacements:
+            record.string = replacements[record.nameID]
+        elif record.nameID in (16, 21):  # Optional typographic and WWS family names.
+            record.string = CUSTOM_FAMILY
+        elif record.nameID == 18:
+            record.string = CUSTOM_NAME
+    for name_id, value in replacements.items():
+        names.setName(value, name_id, 3, 1, 0x409)
+        names.setName(value, name_id, 1, 0, 0)
+
+    cff = font["CFF "].cff
+    cff.fontNames[0] = CUSTOM_NAME
+    cff.topDictIndex[0].FamilyName = CUSTOM_FAMILY
+    cff.topDictIndex[0].FullName = CUSTOM_NAME
 
 
-def set_name(font: TTFont, name_id: int, value: str) -> None:
-    name_table = font["name"]
-    name_table.removeNames(nameID=name_id)
-    # Windows Unicode BMP + Macintosh Roman are enough for this packaging use.
-    name_table.setName(value, name_id, 3, 1, 0x409)
-    name_table.setName(value, name_id, 1, 0, 0)
+def convert(input_path: Path, output_path: Path, *, force: bool = False) -> None:
+    if not input_path.is_file():
+        raise ValueError(f"Input font not found: {input_path} (see https://ctan.org/pkg/newcomputermodern)")
+    if output_path.is_symlink():
+        raise ValueError("The output path must not be a symbolic link.")
+    if output_path.exists() and input_path.samefile(output_path):
+        raise ValueError("Input and output must be different files.")
+    if output_path.suffix.lower() != ".woff2":
+        raise ValueError("The output filename must end in .woff2.")
+    if output_path.exists():
+        if not force:
+            raise FileExistsError(f"{output_path} already exists. Use --force to replace it.")
+        with output_path.open("rb") as existing:
+            if existing.read(4) != b"wOF2":
+                raise ValueError("Refusing to replace a file without a WOFF2 signature.")
 
-
-def rewrite_metadata(font: TTFont) -> None:
-    original_copyright = next(iter(sorted(collect_name_strings(font, 0))), "")
-    if CUSTOM_COPYRIGHT_APPEND not in original_copyright:
-        if original_copyright:
-            copyright_value = f"{original_copyright}\n{CUSTOM_COPYRIGHT_APPEND}"
-        else:
-            copyright_value = CUSTOM_COPYRIGHT_APPEND
-    else:
-        copyright_value = original_copyright
-
-    set_name(font, 0, copyright_value)
-    set_name(font, 1, CUSTOM_FAMILY)
-    set_name(font, 3, CUSTOM_UNIQUE_ID)
-    set_name(font, 4, CUSTOM_FULL_NAME)
-    set_name(font, 6, CUSTOM_POSTSCRIPT_NAME)
-    set_name(font, 13, CUSTOM_LICENSE_DESCRIPTION)
-    set_name(font, 14, CUSTOM_LICENSE_URL)
-
-
-def default_output_path(input_path: Path) -> Path:
-    return input_path.with_suffix(".woff2")
+    data = input_path.read_bytes()
+    with TTFont(BytesIO(data), recalcTimestamp=False, recalcBBoxes=False) as font:
+        validate_font(font)
+        rewrite_metadata(font, hashlib.sha256(data).hexdigest()[:16])
+        font.flavor = "woff2"
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        # Publish only a completed font. A private directory also avoids
+        # touching a caller's existing .tmp.woff2 file on failure.
+        with TemporaryDirectory(dir=output_path.parent) as directory:
+            staged = Path(directory) / "font.woff2"
+            font.save(staged)
+            if force:
+                staged.replace(output_path)
+            elif os.name == "nt":
+                # Windows rename fails if the target exists, even on FAT.
+                staged.rename(output_path)
+            else:
+                # Atomic create without replacing a concurrent writer.
+                os.link(staged, output_path)
 
 
 def main() -> int:
     args = parse_args()
-
-    if FONTTOOLS_IMPORT_ERROR is not None:
-        missing = FONTTOOLS_IMPORT_ERROR.name or "fontTools"
-        print(
-            f"Missing Python module: {missing}\n"
-            "Install the converter dependencies first:\n"
-            "  python -m pip install fonttools brotli\n"
-            "If your environment exposes Python 3 as `python3`, use that instead.",
-            file=sys.stderr,
-        )
+    if FONTTOOLS_IMPORT_ERROR is not None or not woff2.haveBrotli:
+        print("Install the converter dependencies: python -m pip install fonttools brotli", file=sys.stderr)
         return 1
 
-    input_path = args.input.resolve()
-    output_path = (
-        args.output.resolve()
-        if args.output is not None
-        else default_output_path(input_path)
-    )
-    temp_output = output_path.with_suffix(".tmp.woff2")
-
-    ensure_input(input_path)
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-
+    output = args.output or args.input.with_suffix(".woff2")
     try:
-        font = TTFont(input_path)
-        rewrite_metadata(font)
-        font.flavor = "woff2"
-        font.save(temp_output)
-        temp_output.replace(output_path)
-    finally:
-        temp_output.unlink(missing_ok=True)
+        convert(args.input, output, force=args.force)
+    except (OSError, ValueError, TTLibError) as error:
+        print(f"Cannot convert {args.input}: {error}", file=sys.stderr)
+        return 1
 
-    try:
-        display_path = output_path.relative_to(ROOT_DIR)
-    except ValueError:
-        display_path = output_path
-
-    print(f"Wrote {display_path}")
+    print(f"Wrote {output}")
     return 0
 
 

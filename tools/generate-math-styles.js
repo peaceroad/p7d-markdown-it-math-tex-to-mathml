@@ -24,7 +24,7 @@ const buildTargets = [
 const readSource = async (filename) => {
   const filePath = path.join(styleSrcDir, filename)
   const content = await fs.readFile(filePath, 'utf8')
-  return content.trim()
+  return content.replace(/\r\n/g, '\n').trim()
 }
 
 const stripCssComments = (content) => content.replace(/\/\*[\s\S]*?\*\//g, '').trim()
@@ -35,9 +35,18 @@ const compactGeneratedCss = (content) =>
     .replace(/\n{3,}/g, '\n\n')
     .trim()
 
+const check = process.argv.includes('--check')
+
 for (const target of buildTargets) {
   const parts = await Promise.all(target.sources.map(readSource))
   const output = `${compactGeneratedCss(stripCssComments(parts.join('\n\n')))}\n`
-  await fs.writeFile(path.join(styleDir, target.output), output, 'utf8')
+  const file = path.join(styleDir, target.output)
+  if (check) {
+    if ((await fs.readFile(file, 'utf8')).replace(/\r\n/g, '\n') !== output) {
+      throw new Error('Out of sync: style/' + target.output + '. Run npm run build:styles.')
+    }
+    continue
+  }
+  await fs.writeFile(file, output, 'utf8')
   console.log(`Wrote style/${target.output}`)
 }

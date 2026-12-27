@@ -15,6 +15,11 @@ mjx-container[jax="SVG"][display="true"] {
   display: block;
   margin: var(--math-svg-block-margin-block) auto;
   text-align: center;
+  overflow-x: auto;
+}
+
+mjx-container[jax="SVG"][display="true"][width="full"] {
+  min-inline-size: 0 !important;
 }
 
 mjx-container[jax="SVG"][display="true"] > svg {

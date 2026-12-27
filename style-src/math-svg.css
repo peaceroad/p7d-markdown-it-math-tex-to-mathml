@@ -16,6 +16,13 @@ mjx-container[jax="SVG"][display="true"] {
   display: block;
   margin: var(--math-svg-block-margin-block) auto;
   text-align: center;
+  overflow-x: auto;
+}
+
+/* MathJax sets the same inline min-width on the container and SVG.
+ * Keep the artwork at its natural size and scroll only the container. */
+mjx-container[jax="SVG"][display="true"][width="full"] {
+  min-inline-size: 0 !important;
 }
 
 mjx-container[jax="SVG"][display="true"] > svg {
