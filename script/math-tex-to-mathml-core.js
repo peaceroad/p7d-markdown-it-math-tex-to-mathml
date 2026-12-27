@@ -456,40 +456,52 @@ const applyMathmlCoreVariantTransform = (node, report) => {
 // Check the projected MathJax attributes once, before visiting the children.
 // Keep variant conversion findings first, even when their parent is non-Core.
 class MathmlReport {
-  variants = new Map()
-  issues = new Map()
+  variants
+  issues
   mathsize = null
 
   variant(type, element, value) {
     const key = element + ':' + value
-    this.issues.delete(key)
+    this.issues?.delete(key)
+    this.variants ??= new Map()
     this.variants.set(key, { type, element, value })
+  }
+
+  add(key, issue) {
+    this.issues ??= new Map()
+    this.issues.set(key, issue)
   }
 
   check(element, attributes) {
     if (!MATHML_CORE_ELEMENTS.has(element)) {
-      this.issues.set(element, { type: 'non-core-element', element })
+      this.add(element, { type: 'non-core-element', element })
     }
     if (element === 'merror') {
-      this.issues.set(element, { type: 'math-error', element })
+      this.add(element, { type: 'math-error', element })
     }
-    const variant = attributes.mathvariant
+    // MathJax's explicit attribute list inherits defaults and ancestor values.
+    // Only own properties appear in the serialized MathML.
+    const variant = Object.hasOwn(attributes, 'mathvariant') && attributes.mathvariant
     if (variant && variant !== 'normal') {
       const key = element + ':' + variant
-      if (!this.variants.has(key)) this.issues.set(key, { type: 'legacy-mathvariant', element, value: variant })
+      if (!this.variants?.has(key)) this.add(key, { type: 'legacy-mathvariant', element, value: variant })
     }
-    const size = attributes.mathsize
+    const size = Object.hasOwn(attributes, 'mathsize') && attributes.mathsize
     if (size) {
       if (this.mathsize) {
         const key = `${element}:${size}:${this.mathsize}`
-        this.issues.set(key, { type: 'nested-mathsize', element, value: size, ancestorValue: this.mathsize })
+        this.add(key, { type: 'nested-mathsize', element, value: size, ancestorValue: this.mathsize })
       }
       this.mathsize = size
     }
   }
 
-  findings() {
-    return [...this.variants.values(), ...this.issues.values()]
+  appendTo(env, tex, display) {
+    if (!this.variants && !this.issues) return
+    const report = env?.[MATHML_REPORT_ENV_KEY]
+    if (!Array.isArray(report)) return
+    const issues = [...(this.variants?.values() ?? []), ...(this.issues?.values() ?? [])]
+    report.push({ tex, display, issues })
   }
 }
 
@@ -507,7 +519,7 @@ class MathmlVisitor extends SerializedMmlVisitor {
   getAttributes(node, tag = this.getKind(node)) {
     // With no generated attributes, use the explicit list directly. MathJax
     // still owns default attributes and the mapping of internal variants.
-    const direct = this.stripData && !this.report
+    const direct = this.stripData
       && !Object.hasOwn(this.constructor.defaultAttributes, node.kind)
       && !node.attributes.hasExplicit('mathvariant')
     const attributes = direct ? node.attributes.getAllAttributes() : this.getAttributeList(node)
@@ -682,13 +694,7 @@ const createMathTexToMathML = ({
         visitor.compact = convertOptions.display ? compactBlock : compactInline
         if (reportEnabled) visitor.report = new MathmlReport()
         const mathML = visitor.visitTree(node)
-        if (reportEnabled) {
-          const issues = visitor.report.findings()
-          const report = env?.[MATHML_REPORT_ENV_KEY]
-          if (issues.length && Array.isArray(report)) {
-            report.push({ tex: texContent, display: convertOptions.display, issues })
-          }
-        }
+        if (reportEnabled) visitor.report.appendTo(env, texContent, convertOptions.display)
         return mathML
       } finally {
         if (visitor && reportEnabled) visitor.report = null

@@ -257,7 +257,13 @@ const md = mdit().use(mditMathTexToMathML, {
 })
 ```
 
-Use either `style/math-newcm.css` or `style/math-stix2.css`. With a CSS-aware bundler you can import a stylesheet directly, for example `import '@peaceroad/markdown-it-math-tex-to-mathml/style/math-newcm.css'`. Both look up locally installed fonts by PostScript name and full name, then fall back to the browser's math font. Replace the `@font-face` source in your copy to self-host the font. For SVG output, use `style/math-svg.css`.
+The plugin loads no CSS automatically. With a CSS-aware bundler, import one of the three public stylesheets in your application's client entry. For example, to use NewCM with MathML, add the following import.
+
+```js
+import '@peaceroad/markdown-it-math-tex-to-mathml/style/math-newcm.css'
+```
+
+For MathML, choose either `style/math-newcm.css` or `style/math-stix2.css`. Both define the same `custom-math` family, look up locally installed fonts by PostScript name and full name, then fall back to the browser's math font. Replace the `@font-face` source in your copy to self-host the font. For SVG, use `style/math-svg.css`. On a page with both formats, load the SVG stylesheet alongside the chosen MathML stylesheet.
 
 Inline MathML uses `1.05em`. In Japanese text (`:lang(ja)`, including `ja-JP`), the styles add `0.125em` on each side of inline MathML and SVG. Write `変数$x$と` without spaces and set `lang="ja"` on the document or passage. Other languages and unmarked documents get no extra space. To turn off the gap in an article that already uses spaces, set `--math-inline-margin-inline` and `--math-svg-inline-margin-inline` to `0` on that article. Display equations have `1.5em` of vertical spacing on each side by default.
 

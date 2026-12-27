@@ -10,6 +10,12 @@ For MathML, load one of [math-newcm.css](../../style/math-newcm.css) or [math-st
 
 Use [math-svg.css](../../style/math-svg.css) for SVG. Pages with both formats can load it alongside the chosen MathML stylesheet. MathJax CHTML is outside the scope of this guide.
 
+The plugin loads no CSS automatically. Starting with 0.5.0, the package lists these three paths in `exports`. With a CSS-aware bundler, import the stylesheet you need in your client entry. In static HTML, keep using a `<link>` to your hosted copy.
+
+```js
+import '@peaceroad/markdown-it-math-tex-to-mathml/style/math-newcm.css'
+```
+
 ### Layout assessment
 
 With 16 px Yu Mincho for prose and either NewCM or STIX Two Math, we found **1.05em for inline MathML and 1.2em for display MathML** easy to read. In Japanese, a gap of 0.125em on each side helps short variables stand out while keeping the sentence together. Adding spaces in the source made the gap look too wide. When changing the text font, compare variables, upright units and digits with the surrounding text in [sample 07](../../examples/index.html#07).

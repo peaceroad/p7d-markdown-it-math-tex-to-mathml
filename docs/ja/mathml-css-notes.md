@@ -10,6 +10,12 @@ MathML には [math-newcm.css](../../style/math-newcm.css) と [math-stix2.css](
 
 SVG を使うページには [math-svg.css](../../style/math-svg.css) を読み込みます。MathML と SVG が混在するページでは MathML 用の 1 枚と併用できます。MathJax の CHTML 出力は対象外です。
 
+プラグインを登録しても CSS は自動で読み込まれません。0.5.0 からは、この 3 枚のパスをパッケージの `exports` に明記しています。CSS に対応したバンドラーでは、画面側の JavaScript から必要なものを読み込めます。静的な HTML では従来どおり、配信先の CSS を `<link>` で指定します。
+
+```js
+import '@peaceroad/markdown-it-math-tex-to-mathml/style/math-newcm.css'
+```
+
 ### 組版の評価
 
 游明朝 16 px の本文に NewCM と STIX Two Math を合わせた見本では、**行内の MathML は本文の 1.05 倍、独立式は 1.2 倍**が読みやすいと判断しました。和文では式の前後をそれぞれ 0.125em 空けると、短い変数を見分けやすく、文のつながりも保てます。原稿に半角空白を入れると広く感じます。本文の書体を変えたら、[見本 07](../../examples/index.html#07) で変数、立体の単位、数字を本文と比べてください。

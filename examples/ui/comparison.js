@@ -6,6 +6,16 @@ const font = byId('font')
 const picker = byId('case')
 const number = i => String(i + 1).padStart(2, '0')
 const labels = { newcm: 'NewCM', stix2: 'STIX Two Math', system: '既定フォント', file: '手元のフォント' }
+const comparisonNames = {
+  css: ['配布 CSS なし', '配布 CSS あり'],
+  font: [labels.newcm, labels.stix2],
+  output: ['MathML', 'SVG'],
+  spacing: ['前後の余白なし', '配布 CSS の既定値'],
+  superscript: ['上付きの前余白なし', '配布 CSS の既定値'],
+  mode: ['browser', 'mathjax'],
+  compact: ['整形用空白あり', '整形用空白なし'],
+  classes: ['クラスなし', 'クラスあり'],
+}
 const letters = ['A', 'B']
 let panes = []
 let ready = false
@@ -71,21 +81,10 @@ function settings() {
     const face = chooseFont ? name : ['newcm', 'stix2'][i]
     const withCSS = mode !== 'css' || i === 1
     const sheet = !withCSS ? '' : 'math-' + (isSVG ? 'svg' : face === 'stix2' ? 'stix2' : 'newcm') + '.css'
-    const names = {
-      css: ['配布 CSS なし', '配布 CSS あり'],
-      font: [labels.newcm, labels.stix2],
-      output: ['MathML', 'SVG'],
-      spacing: ['前後の余白なし', '配布 CSS の既定値'],
-      superscript: ['上付きの前余白なし', '配布 CSS の既定値'],
-      mode: ['browser', 'mathjax'],
-      compact: ['整形用空白あり', '整形用空白なし'],
-      classes: ['クラスなし', 'クラスあり'],
-    }
     const key = isSVG ? face : i === 0 ? 'mathml' : variant
-    const zeroMargin = mode === 'spacing' && i === 0
     return {
-      letter, name: names[mode][i], sheet, svg: isSVG, font: face, classes: mode === 'classes',
-      zeroMargin,
+      letter, name: comparisonNames[mode][i], sheet, svg: isSVG, font: face, classes: mode === 'classes',
+      zeroMargin: mode === 'spacing' && i === 0,
       noScriptGap: mode === 'superscript' && i === 0,
       html: mathSamples[current][key] ?? mathSamples[current].mathml,
     }
@@ -201,12 +200,13 @@ function measure(pane) {
 function showReadings() {
   const [a, b] = panes.map(pane => pane.rows)
   const body = byId('rows')
+  const differencesOnly = byId('diff').checked
   const keys = new Set([...a.keys(), ...b.keys()])
   body.replaceChildren()
   for (const key of keys) {
     const values = [a.get(key), b.get(key)]
     const changed = values[0]?.value !== values[1]?.value
-    if (!changed && byId('diff').checked && !values.some(row => row?.error)) continue
+    if (!changed && differencesOnly && !values.some(row => row?.error)) continue
     const tr = body.insertRow()
     tr.classList.toggle('changed', changed)
     const heading = element('th', key)
@@ -245,19 +245,26 @@ function showMarkup() {
 }
 
 function updateLayout() {
-  const width = byId('width').value + ' px'
+  const slider = byId('width')
+  const width = slider.value + ' px'
   byId('value').textContent = width
-  byId('width').setAttribute('aria-valuetext', width)
-  byId('panes').style.setProperty('--measure', byId('width').value + 'px')
+  slider.setAttribute('aria-valuetext', width)
+  byId('panes').style.setProperty('--measure', slider.value + 'px')
   byId('panes').classList.toggle('stack', byId('stack').checked)
+  scheduleMeasurement()
+}
+
+// Font loads and window resizes can change geometry without changing controls.
+function scheduleMeasurement() {
   if (!ready) return
   cancelAnimationFrame(pending)
   pending = requestAnimationFrame(() => {
     if (!ready) return
+    const tracking = byId('tracking').checked
     for (const pane of panes) {
-      pane.frame.contentDocument.body.classList.toggle('tracking', byId('tracking').checked)
-      measure(pane)
+      pane.frame.contentDocument.body.classList.toggle('tracking', tracking)
     }
+    for (const pane of panes) measure(pane)
     showReadings()
   })
 }
@@ -293,13 +300,13 @@ async function render() {
     if (next !== panes) return
     ready = true
     for (const { frame } of panes) observer.observe(frame.contentDocument.querySelector('main'))
-    updateLayout()
+    scheduleMeasurement()
   } catch {
     if (next === panes) byId('message').textContent = '表示に失敗しました。原稿を再生成してページを読み直してください。'
   }
 }
 
-const observer = new ResizeObserver(updateLayout)
+const observer = new ResizeObserver(scheduleMeasurement)
 function navigate() {
   current = Number(location.hash.slice(1)) - 1
   if (!links[current]) current = 0
@@ -323,6 +330,6 @@ byId('markup').ontoggle = showMarkup
 byId('side').onchange = showMarkup
 for (const control of [compare, format, font, byId('file')]) control.onchange = render
 for (const id of ['width', 'stack', 'tracking']) byId(id).oninput = updateLayout
-window.addEventListener('resize', updateLayout)
+window.addEventListener('resize', scheduleMeasurement)
 window.addEventListener('hashchange', navigate)
 navigate()

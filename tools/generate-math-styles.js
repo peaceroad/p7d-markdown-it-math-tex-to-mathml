@@ -35,6 +35,10 @@ for (const target of buildTargets) {
   const output = parts.join('\n\n') + '\n'
   const file = path.join(styleDir, target.output)
   if (check) {
+    const specifier = '@peaceroad/markdown-it-math-tex-to-mathml/style/' + target.output
+    if (fileURLToPath(import.meta.resolve(specifier)) !== file) {
+      throw new Error('Unexpected stylesheet export: ' + specifier)
+    }
     if ((await fs.readFile(file, 'utf8')).replace(/\r\n/g, '\n') !== output) {
       throw new Error('Out of sync: style/' + target.output + '. Run npm run build:styles.')
     }

@@ -2,7 +2,13 @@
 // An expected value tests the distributed defaults, independently of the link load event.
 function inspectSample(doc, config) {
   const rows = new Map()
-  const style = node => doc.defaultView.getComputedStyle(node)
+  // Read each element's computed style once. Never reuse it after a resize,
+  // a change of font or a new sample document.
+  const styles = new Map()
+  function style(node) {
+    if (!styles.has(node)) styles.set(node, doc.defaultView.getComputedStyle(node))
+    return styles.get(node)
+  }
   const px = value => Number(Number.parseFloat(value).toFixed(2)) + ' px'
   const size = node => Number.parseFloat(style(node).fontSize)
   const first = selector => doc.querySelector(selector)
@@ -160,10 +166,10 @@ function inspectSample(doc, config) {
     }
   }
   if (block) {
-    const targets = doc.querySelectorAll(svg ? 'mjx-container[display="true"]' : 'math[display="block"], math > mtable')
-    const excess = Math.max(...[...targets].map(node => node.scrollWidth - node.clientWidth))
+    const targets = [...doc.querySelectorAll(svg ? 'mjx-container[display="true"]' : 'math[display="block"], math > mtable')]
+    const excess = Math.max(...targets.map(node => node.scrollWidth - node.clientWidth))
     add('式内の横スクロール量', '', px(excess))
-    const vertical = Math.max(...[...targets].map(node => node.scrollHeight - node.clientHeight))
+    const vertical = Math.max(...targets.map(node => node.scrollHeight - node.clientHeight))
     add('式内の縦スクロール量', '', px(vertical), '0 px', vertical <= 1)
   }
   const pageExcess = Math.max(0, doc.documentElement.scrollWidth - bodyWidth)

@@ -145,6 +145,24 @@ assert.deepStrictEqual(repeatedEnv.mathmlReport[0].issues, [
 resetMd.renderInline('$x$', repeatedEnv)
 assert.deepStrictEqual(repeatedEnv.mathmlReport, [], 'A reused environment should not retain findings.')
 
+let reportReads = 0
+let findings
+const trackedEnv = {
+  set mathmlReport(value) { findings = value },
+  get mathmlReport() {
+    reportReads++
+    return findings
+  },
+}
+resetMd.renderInline('$x^2$ and $\\large \\frac{x}{y}$', trackedEnv)
+assert.deepStrictEqual(findings, [], 'Inherited sizes and default variants are not serialized attributes.')
+assert.strictEqual(reportReads, 0, 'Clean formulas should only need the per-render report reset.')
+resetMd.renderInline('$x$ and $\\cancel{y}$ and $z$', trackedEnv)
+assert.deepStrictEqual(findings, [{
+  tex: '\\cancel{y}', display: false, issues: [{ type: 'non-core-element', element: 'menclose' }],
+}])
+assert.strictEqual(reportReads, 1, 'Only the formula with a finding needs to access the report.')
+
 for (const setDataAttrs of [true, false]) {
   const mathjax = { setDataAttrs }
   const mathml = { inline: { compact: true } }

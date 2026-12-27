@@ -29,7 +29,9 @@
       "default": "./index.js"
     },
     "./script/math-tex-to-mathml.js": "./script/math-tex-to-mathml.js",
-    "./style/*.css": "./style/*.css"
+    "./style/math-newcm.css": "./style/math-newcm.css",
+    "./style/math-stix2.css": "./style/math-stix2.css",
+    "./style/math-svg.css": "./style/math-svg.css"
   },
   "scripts": {
     "build": "npm run build:styles && npm run build:browser-entry",
